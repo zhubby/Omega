@@ -1,0 +1,23 @@
+{
+  "format": "omega-delivery-policy-v1",
+  "product_version": "0.1.0",
+  "target": {
+    "system": "Darwin",
+    "machine": "arm64",
+    "label": "darwin-arm64"
+  },
+  "deliverables": ["source", "binaries"],
+  "sdk_installation": "source-path",
+  "tool_versions": {
+    "rustc": "1.98.1",
+    "cargo": "1.98.1",
+    "python": "3.15.2"
+  },
+  "msrv": "unverified",
+  "decisions": {
+    "license": "unresolved",
+    "public_channel": "unresolved",
+    "live_host_acceptance": "unverified",
+    "other_platforms": "unverified"
+  }
+}

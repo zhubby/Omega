@@ -1,0 +1,551 @@
+mod coding;
+mod context;
+mod engineering;
+mod environment;
+mod ports;
+mod skills;
+mod store;
+mod subtasks;
+
+pub use async_trait::async_trait;
+pub use coding::*;
+pub use context::*;
+pub use engineering::*;
+pub use environment::*;
+pub use ports::*;
+pub use skills::*;
+pub use store::*;
+pub use subtasks::{Subtask, SubtaskBudget, SubtaskReport};
+pub use tokio_util::sync::CancellationToken;
+
+use futures::{FutureExt, StreamExt};
+use omega_core::*;
+use std::{collections::BTreeMap, panic::AssertUnwindSafe, sync::Arc};
+
+struct Registered {
+    spec: ToolSpec,
+    schema: jsonschema::Validator,
+    executor: Box<dyn Executor>,
+}
+
+pub struct Builder {
+    approval: Option<(String, u64)>,
+    version: String,
+    model: Box<dyn Model>,
+    tools: Vec<(ToolSpec, Box<dyn Executor>)>,
+    logic: Box<dyn RunLogic>,
+    policy: Box<dyn Policy>,
+    context: Box<dyn ContextBuilder>,
+    skills: Vec<Skill>,
+    store: Arc<dyn RunStore>,
+    limits: (usize, usize),
+    subtask_limits: (usize, usize),
+}
+
+impl Builder {
+    pub fn subtask_limits(mut self, concurrency: usize, depth: usize) -> Self {
+        self.subtask_limits = (concurrency, depth.min(8));
+        self
+    }
+    pub fn skill(mut self, skill: Skill) -> Self {
+        self.skills.push(skill);
+        self
+    }
+    pub fn approval(mut self, principal: impl Into<String>, ttl_seconds: u64) -> Self {
+        self.approval = Some((principal.into(), ttl_seconds));
+        self
+    }
+    pub fn version(mut self, version: impl Into<String>) -> Self {
+        self.version = version.into();
+        self
+    }
+    pub fn tool(mut self, spec: ToolSpec, executor: impl Executor + 'static) -> Self {
+        self.tools.push((spec, Box::new(executor)));
+        self
+    }
+    pub fn policy(mut self, policy: impl Policy + 'static) -> Self {
+        self.policy = Box::new(policy);
+        self
+    }
+    pub fn logic(mut self, logic: impl RunLogic + 'static) -> Self {
+        self.logic = Box::new(logic);
+        self
+    }
+    pub fn context(mut self, context: impl ContextBuilder + 'static) -> Self {
+        self.context = Box::new(context);
+        self
+    }
+    pub fn store(mut self, store: Arc<dyn RunStore>) -> Self {
+        self.store = store;
+        self
+    }
+    pub fn limits(mut self, turns: usize, calls: usize) -> Self {
+        self.limits = (turns, calls);
+        self
+    }
+    pub fn build(mut self) -> Result<Runtime, Error> {
+        let mut tools = BTreeMap::new();
+        for (spec, executor) in self.tools.drain(..) {
+            if spec.name.trim().is_empty() || tools.contains_key(&spec.name) {
+                return Err(Error::InvalidTool(spec.name));
+            }
+            let schema = jsonschema::validator_for(&spec.schema)
+                .map_err(|error| Error::InvalidTool(error.to_string()))?;
+            tools.insert(
+                spec.name.clone(),
+                Registered {
+                    spec,
+                    schema,
+                    executor,
+                },
+            );
+        }
+        let mut names = std::collections::BTreeSet::new();
+        let mut instructions = String::new();
+        for skill in &self.skills {
+            let name = &skill.metadata.name;
+            if !names.insert(name) {
+                return Err(Error::Configuration);
+            }
+            if let Some(allowed) = &skill.metadata.allowed_tools {
+                tools.retain(|tool, _| allowed.contains(tool));
+            }
+            instructions.push_str(&format!(
+                "[Skill: {name}]\n{}\n[/Skill]\n\n",
+                skill.instructions
+            ));
+        }
+        Ok(Runtime(Arc::new(Driver {
+            instructions,
+            handles: Default::default(),
+            children: Default::default(),
+            config: self,
+            tools,
+        })))
+    }
+}
+
+#[derive(Clone)]
+pub struct Runtime(Arc<Driver>);
+
+impl Runtime {
+    pub fn builder(model: impl Model + 'static) -> Builder {
+        Builder {
+            approval: None,
+            version: "v1".into(),
+            model: Box::new(model),
+            tools: vec![],
+            logic: Box::new(AgentLoop),
+            policy: Box::new(|_: &Call| false),
+            context: Box::new(FullHistory),
+            skills: vec![],
+            store: Arc::new(MemoryStore::default()),
+            limits: (16, 32),
+            subtask_limits: (4, 3),
+        }
+    }
+
+    fn configuration(&self) -> Result<String, Error> {
+        let config = &self.0.config;
+        let mut identity = serde_json::to_string(&(
+            &config.version,
+            &config.approval,
+            config.limits,
+            self.0
+                .tools
+                .values()
+                .map(|tool| (&tool.spec.name, &tool.spec.schema, &tool.spec.binding))
+                .collect::<Vec<_>>(),
+        ))
+        .map_err(|_| Error::Configuration)?;
+        if let Some(context) = config.context.configuration() {
+            identity =
+                serde_json::to_string(&(identity, context)).map_err(|_| Error::Configuration)?;
+        }
+        if !config.skills.is_empty() {
+            let versions: Vec<_> = config
+                .skills
+                .iter()
+                .map(|skill| (&skill.metadata.name, &skill.digest))
+                .collect();
+            identity =
+                serde_json::to_string(&(identity, versions)).map_err(|_| Error::Configuration)?;
+        }
+        if config.subtask_limits != (4, 3) {
+            identity = serde_json::to_string(&(identity, config.subtask_limits))
+                .map_err(|_| Error::Configuration)?;
+        }
+        Ok(identity)
+    }
+
+    fn stored_reconciliation(&self, session: &str) -> Result<(Session, Ticket), Error> {
+        let snapshot = self.0.config.store.load(session)?;
+        let record = snapshot.runs.last().ok_or(Error::Stale)?;
+        if record.config != self.configuration()? {
+            return Err(Error::Configuration);
+        }
+        if record.cancelled
+            || matches!(record.events.last(), Some(Event::Ended(_)))
+            || !record.children.is_empty()
+            || record.joining.is_some()
+        {
+            return Err(Error::Stale);
+        }
+        let (Phase::Executing(ticket) | Phase::Reconcile(ticket)) = &record.phase else {
+            return Err(Error::Stale);
+        };
+        let tool = self
+            .0
+            .tools
+            .get(&ticket.call.name)
+            .ok_or(Error::Configuration)?;
+        if ticket.replay_safe
+            || tool.executor.replay_safe()
+            || ticket.binding != tool.spec.binding
+            || !self.0.config.policy.allow(&ticket.call)
+            || !self
+                .0
+                .config
+                .approval
+                .as_ref()
+                .is_some_and(|(principal, _)| principal == &ticket.principal)
+        {
+            return Err(Error::Configuration);
+        }
+        let ticket = ticket.clone();
+        Ok((snapshot, ticket))
+    }
+
+    pub fn inspect_reconciliation(&self, session: &str) -> Result<(i64, Ticket), Error> {
+        let handles = self.0.handles.lock().map_err(|_| Error::Storage)?;
+        if handles.keys().any(|(key, _)| key == session) {
+            return Err(Error::Busy);
+        }
+        let (snapshot, ticket) = self.stored_reconciliation(session)?;
+        Ok((snapshot.revision, ticket))
+    }
+
+    pub fn reconcile_stored(
+        &self,
+        session: &str,
+        revision: i64,
+        ticket: &Ticket,
+        output: Result<serde_json::Value, String>,
+    ) -> Result<(), Error> {
+        let handles = self.0.handles.lock().map_err(|_| Error::Storage)?;
+        if handles.keys().any(|(key, _)| key == session) {
+            return Err(Error::Busy);
+        }
+        let (mut snapshot, pending) = self.stored_reconciliation(session)?;
+        if snapshot.revision != revision {
+            return Err(Error::Conflict);
+        }
+        if &pending != ticket {
+            return Err(Error::Stale);
+        }
+        let record = snapshot.runs.last_mut().ok_or(Error::Stale)?;
+        if record.lifecycle.is_empty() {
+            record.initialize_lifecycle()?;
+        }
+        if matches!(record.phase, Phase::Executing(_)) {
+            record.phase = Phase::Reconcile(pending);
+            record.record_phase();
+        }
+        record.reconcile(&ticket.key, &ticket.principal, output)?;
+        record.lifecycle.push(RuntimeEvent::ToolCompleted {
+            call_id: ticket.call.id.clone(),
+            ok: matches!(
+                record.events.last(),
+                Some(Event::ToolResult { output: Ok(_), .. })
+            ),
+        });
+        snapshot.revision += 1;
+        self.0.config.store.commit(session, &snapshot)
+    }
+
+    pub fn start(&self, session: &str, input: &str, command: &str) -> Result<RunHandle, Error> {
+        let host = tokio::runtime::Handle::try_current().map_err(|_| Error::NoRuntime)?;
+        let mut handles = self.0.handles.lock().map_err(|_| Error::Storage)?;
+        let key = (session.to_owned(), command.to_owned());
+        if let Some(handle) = handles.get(&key) {
+            if handle.events()?.first() != Some(&Event::Started(input.into())) {
+                return Err(Error::CommandConflict);
+            }
+            return Ok(handle.clone());
+        }
+        let config = &self.0.config;
+        let identity = self.configuration()?;
+        let scope = subtasks::Scope {
+            owner: Arc::downgrade(&self.0),
+            parent: None,
+            depth: 0,
+            limits: config.limits,
+            tools: self.0.tools.keys().cloned().collect(),
+        };
+        let (handle, fresh) = RunHandle::begin(
+            config.store.clone(),
+            session,
+            input,
+            command,
+            identity,
+            scope,
+            CancellationToken::new(),
+        )?;
+        let mut active = Vec::new();
+        self.restore_children(&handle, &mut active)?;
+        handles.insert(key, handle.clone());
+        if fresh {
+            active.push(handle.clone());
+        }
+        for task in active {
+            self.launch(&host, task);
+        }
+        Ok(handle)
+    }
+
+    fn launch(&self, host: &tokio::runtime::Handle, task: RunHandle) {
+        let driver = self.0.clone();
+        host.spawn(async move {
+            if let Ok(Some(outcome)) = task.read(|run| run.joining.clone()) {
+                task.finish(outcome).await;
+                return;
+            }
+            let work = AssertUnwindSafe(driver.drive(&task)).catch_unwind();
+            let outcome = tokio::select! {
+                biased;
+                _=task.cancelled()=>Outcome::Cancelled,
+                result=work=>match result {
+                    Ok(Ok(outcome))=>outcome,
+                    Ok(Err(error))=>Outcome::Failed(error),
+                    Err(_)=>Outcome::Failed("extension panicked".into()),
+                }
+            };
+            task.finish(outcome).await;
+        });
+    }
+}
+
+struct Driver {
+    children: std::sync::Mutex<BTreeMap<(RunId, String), RunHandle>>,
+    instructions: String,
+    handles: std::sync::Mutex<BTreeMap<(String, String), RunHandle>>,
+    config: Builder,
+    tools: BTreeMap<String, Registered>,
+}
+
+impl Driver {
+    async fn drive(&self, run: &RunHandle) -> Result<Outcome, String> {
+        let mut state = State::replay(&run.events().map_err(|error| error.to_string())?)
+            .map_err(|error| error.to_string())?;
+        loop {
+            tokio::task::yield_now().await;
+            let event = match self.config.logic.decide(&state) {
+                Decision::Infer => {
+                    if state.pending().is_some() {
+                        return Err("unpaired tool calls".into());
+                    }
+                    if state.turns() >= run.scope.limits.0 {
+                        return Err("turn limit".into());
+                    }
+                    Event::Assistant(self.infer(run, &state).await?)
+                }
+                Decision::ExecuteNext => {
+                    let call = state.pending().ok_or("no pending call")?;
+                    if state.calls() >= run.scope.limits.1 {
+                        return Err("call limit".into());
+                    }
+                    let Some(output) = self.execute(run, call, state.history().len()).await? else {
+                        state = State::replay(&run.events().map_err(|error| error.to_string())?)
+                            .map_err(|error| error.to_string())?;
+                        continue;
+                    };
+                    Event::ToolResult {
+                        id: call.id.clone(),
+                        output,
+                    }
+                }
+                Decision::Finish(outcome) => {
+                    state
+                        .apply(&Event::Ended(outcome.clone()))
+                        .map_err(|error| error.to_string())?;
+                    return Ok(outcome);
+                }
+            };
+            state.apply(&event).map_err(|error| error.to_string())?;
+            run.append(event).map_err(|error| error.to_string())?;
+        }
+    }
+
+    async fn infer(&self, run: &RunHandle, state: &State) -> Result<Reply, String> {
+        let projected;
+        let state = if self.instructions.is_empty() {
+            state
+        } else {
+            let mut history = state.history().to_vec();
+            let Some(Event::Started(input)) = history.first_mut() else {
+                return Err("missing skill input".into());
+            };
+            input.insert_str(0, &self.instructions);
+            projected = State::replay(&history).map_err(|error| error.to_string())?;
+            &projected
+        };
+        let mut selection = self
+            .config
+            .context
+            .build_with_report(&run.previous(), state)?;
+        selection.report.skills = self
+            .config
+            .skills
+            .iter()
+            .enumerate()
+            .map(|(order, skill)| skill.report(order))
+            .collect();
+        let request = ModelRequest {
+            history: selection.events,
+            tools: self
+                .tools
+                .values()
+                .filter(|tool| run.scope.tools.contains(&tool.spec.name))
+                .map(|tool| tool.spec.clone())
+                .collect(),
+        };
+        run.start_model(selection.report)
+            .map_err(|error| error.to_string())?;
+        let mut stream = self.config.model.stream(request, run.token());
+        let mut reply = Reply::default();
+        while let Some(frame) = stream.next().await {
+            match frame? {
+                Frame::Text(text) => {
+                    reply.text.push_str(&text);
+                    run.preview(RuntimeEvent::ModelTextDelta { text });
+                }
+                Frame::Call(call) => {
+                    run.preview(RuntimeEvent::ModelToolCallDelta {
+                        call_id: call.id.clone(),
+                        name: call.name.clone(),
+                        arguments_delta: call.args.to_string(),
+                    });
+                    reply.calls.push(call);
+                }
+                Frame::Done => return Ok(reply),
+            }
+            if reply.text.len() > 1_048_576
+                || reply.calls.len() > run.scope.limits.1.saturating_sub(state.calls())
+            {
+                return Err("response budget exceeded".into());
+            }
+            tokio::task::yield_now().await;
+        }
+        Err("stream ended without Done".into())
+    }
+
+    async fn execute(
+        &self,
+        run: &RunHandle,
+        call: &Call,
+        cursor: usize,
+    ) -> Result<Option<Result<serde_json::Value, String>>, String> {
+        let Some(tool) = self
+            .tools
+            .get(&call.name)
+            .filter(|_| run.scope.tools.contains(&call.name))
+        else {
+            return Ok(Some(Err("unknown tool".into())));
+        };
+        if !tool.schema.is_valid(&call.args) {
+            return Ok(Some(Err("invalid arguments".into())));
+        }
+        let mut updates = run.subscribe();
+        let persist = |phase| run.transition(phase).map_err(|error| error.to_string());
+        loop {
+            let Some(phase) = run
+                .pending_phase(cursor)
+                .map_err(|error| error.to_string())?
+            else {
+                return Ok(None);
+            };
+            let ticket = match phase {
+                Phase::Ready => {
+                    if !self.config.policy.allow(call) {
+                        return Ok(Some(Err("denied".into())));
+                    }
+                    let prepared = match tool.executor.prepare(call) {
+                        Ok(prepared) => prepared,
+                        Err(error) => return Ok(Some(Err(error))),
+                    };
+                    let (principal, ttl) = self
+                        .config
+                        .approval
+                        .clone()
+                        .unwrap_or(("host".into(), u64::MAX));
+                    let ticket = Ticket {
+                        key: uuid::Uuid::new_v4().to_string(),
+                        call: call.clone(),
+                        principal,
+                        expires: now().saturating_add(ttl),
+                        binding: tool.spec.binding.clone(),
+                        prepared,
+                        replay_safe: tool.executor.replay_safe(),
+                    };
+                    if self.config.approval.is_some() {
+                        persist(Phase::Waiting(ticket))?;
+                        continue;
+                    }
+                    ticket
+                }
+                Phase::Waiting(ticket) => {
+                    let remaining = ticket.expires.saturating_sub(now());
+                    if remaining == 0 {
+                        return Ok(Some(Err("approval expired".into())));
+                    }
+                    let _ = tokio::time::timeout(
+                        std::time::Duration::from_secs(remaining),
+                        updates.changed(),
+                    )
+                    .await;
+                    continue;
+                }
+                Phase::Decided(_, false) => return Ok(Some(Err("rejected".into()))),
+                Phase::Decided(ticket, true) => ticket,
+                Phase::Executing(ticket)
+                    if tool.executor.replay_safe()
+                        && self.config.policy.allow(call)
+                        && now() < ticket.expires =>
+                {
+                    ticket
+                }
+                Phase::Executing(ticket) => {
+                    persist(Phase::Reconcile(ticket))?;
+                    continue;
+                }
+                Phase::Reconcile(_) => {
+                    updates.changed().await.map_err(|error| error.to_string())?;
+                    continue;
+                }
+            };
+            if ticket.call != *call
+                || ticket.binding != tool.spec.binding
+                || now() >= ticket.expires
+                || !self.config.policy.allow(call)
+            {
+                return Ok(Some(Err("authorization expired or revoked".into())));
+            }
+            persist(Phase::Executing(ticket.clone()))?;
+            let result = tool
+                .executor
+                .execute(
+                    AuthorizedAction(call.clone(), ticket.key.clone(), ticket.prepared.clone()),
+                    run.token(),
+                )
+                .await;
+            if result
+                .as_ref()
+                .is_err_and(|error| tool.executor.uncertain(error))
+            {
+                persist(Phase::Reconcile(ticket))?;
+                continue;
+            }
+            return Ok(Some(result));
+        }
+    }
+}

@@ -1,0 +1,17 @@
+[package]
+name = "omega-live-host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+omega = { path = "../../crates/omega" }
+omega-rig = { path = "../../crates/omega-rig" }
+omega-sqlite = { path = "../../crates/omega-sqlite" }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+
+[dev-dependencies]
+tempfile = "3"

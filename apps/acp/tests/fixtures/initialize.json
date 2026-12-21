@@ -1,0 +1,6 @@
+{
+  "protocolVersion": 1,
+  "agentInfo": {"name": "omega", "version": "0.1.0"},
+  "agentCapabilities": {"loadSession": true, "promptCapabilities": {"embeddedContext": true}},
+  "authMethods": []
+}

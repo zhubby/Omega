@@ -1,0 +1,21 @@
+{
+  "context": {
+    "max_characters": 1024,
+    "original_events": 3,
+    "selected_events": 1,
+    "estimated_characters": 42,
+    "dropped_events": 2,
+    "retained_ranges": [[2, 3]],
+    "summary_included": true,
+    "retrieval_sources": [{"source": "workspace", "matched": 2, "included": 1, "dropped": 1}],
+    "skills": [{"name": "review", "description": "Review", "digest": "fixture-digest", "order": 0, "allowed_tools": ["read"]}]
+  },
+  "subtask": {
+    "command": "review", "run_id": "run_fixture", "parent_run_id": null,
+    "depth": 0, "status": "completed", "terminal": true,
+    "limits": {"turns": 4, "calls": 2},
+    "used": {"turns": 1, "calls": 0},
+    "remaining": {"turns": 3, "calls": 2},
+    "outcome": {"Completed": "done"}, "children": []
+  }
+}

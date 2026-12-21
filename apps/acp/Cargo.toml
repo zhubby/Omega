@@ -1,0 +1,14 @@
+[package]
+name = "omega-acp"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+omega = { path = "../../crates/omega" }
+omega-sqlite = { path = "../../crates/omega-sqlite" }
+omega-rig = { path = "../../crates/omega-rig" }
+omega-protocol = { path = "../../crates/omega-protocol" }
+tokio.workspace = true
+clap = { version = "4", features = ["derive"] }
+serde_json.workspace = true
+uuid = { version = "1", features = ["v4"] }

@@ -1,0 +1,178 @@
+use omega::*;
+use omega_rig::{Protocol, RigModel};
+use omega_sqlite::SqliteStore;
+use serde_json::{Value, json};
+use std::{
+    io::Write,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
+
+struct Counted {
+    model: RigModel,
+    requests: Arc<AtomicUsize>,
+}
+
+impl Model for Counted {
+    fn stream(&self, request: ModelRequest, cancel: CancellationToken) -> ModelStream {
+        self.requests.fetch_add(1, Ordering::SeqCst);
+        self.model.stream(request, cancel)
+    }
+}
+
+struct Lookup {
+    log: PathBuf,
+    receipt: String,
+}
+
+#[async_trait]
+impl Executor for Lookup {
+    async fn execute(
+        &self,
+        action: AuthorizedAction,
+        _cancel: CancellationToken,
+    ) -> Result<Value, String> {
+        if action.call().name != "lookup" || action.call().args != json!({"id": 42}) {
+            return Err("unexpected lookup".into());
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&self.log)
+            .map_err(|error| error.to_string())?;
+        writeln!(file, "lookup").map_err(|error| error.to_string())?;
+        Ok(json!({"tracking": self.receipt}))
+    }
+}
+
+fn verify(
+    events: &[Event],
+    requests: usize,
+    log: &str,
+    replay: bool,
+    receipt: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let state = State::replay(events)?;
+    let completed =
+        matches!(state.outcome(), Some(Outcome::Completed(text)) if text.contains(receipt));
+    let results = events.iter().filter(|event| {
+        matches!(event, Event::ToolResult { output: Ok(value), .. } if value["tracking"] == receipt)
+    }).count();
+    if !completed || results != 1 || state.calls() != 1 || log != "lookup\n" {
+        return Err("live lookup did not complete with exactly one verified tool result".into());
+    }
+    if (replay && requests != 0) || (!replay && !(2..=4).contains(&requests)) {
+        return Err("unexpected model requests; completed replay must be offline".into());
+    }
+    Ok(())
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let [directory, endpoint, model, protocol, receipt] = arguments.as_slice() else {
+        return Err("usage: omega-live-host NEW_WORK ENDPOINT MODEL chat|messages RECEIPT".into());
+    };
+    let selected = match protocol.as_str() {
+        "chat" => Protocol::Chat,
+        "messages" => Protocol::Messages,
+        _ => return Err("unknown model protocol".into()),
+    };
+    let directory = PathBuf::from(directory);
+    std::fs::create_dir_all(&directory)?;
+    let marker = directory.join("accepted.json");
+    let configuration = json!([endpoint, model, protocol, receipt]);
+    let replay = marker.exists();
+    if replay && serde_json::from_slice::<Value>(&std::fs::read(&marker)?)? != configuration {
+        return Err("live replay configuration changed".into());
+    }
+    let requests = Arc::new(AtomicUsize::new(0));
+    let runtime = Runtime::builder(Counted {
+        model: RigModel::new(selected, endpoint, model, "local"),
+        requests: requests.clone(),
+    })
+    .store(Arc::new(SqliteStore::open(directory.join("runs.db"))?))
+    .version(configuration.to_string())
+    .limits(4, 2)
+    .tool(
+        ToolSpec::new("lookup", json!({"type":"object","properties":{"id":{"type":"integer"}},"required":["id"],"additionalProperties":false})),
+        Lookup { log: directory.join("calls.txt"), receipt: receipt.clone() },
+    )
+    .policy(|call: &Call| call.name == "lookup" && call.args == json!({"id": 42}))
+    .build()?;
+    let run = runtime.start("live", "Use lookup with id 42. After receiving the tool result, include its tracking code in your final answer. Never guess the tracking code.", "lookup-42")?;
+    match tokio::time::timeout(std::time::Duration::from_secs(90), run.wait()).await {
+        Ok(outcome) => {
+            outcome?;
+        }
+        Err(_) => {
+            run.cancel();
+            return Err("live SDK acceptance timed out".into());
+        }
+    }
+    let requests = requests.load(Ordering::SeqCst);
+    verify(
+        &run.events()?,
+        requests,
+        &std::fs::read_to_string(directory.join("calls.txt"))?,
+        replay,
+        receipt,
+    )?;
+    std::fs::write(marker, serde_json::to_vec(&configuration)?)?;
+    println!(
+        "{}",
+        json!({"protocol":protocol,"replay":replay,"model_requests":requests,"tool_calls":1,"status":"passed"})
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn completed() -> Vec<Event> {
+        vec![
+            Event::Started("query".into()),
+            Event::Assistant(Reply {
+                text: String::new(),
+                calls: vec![Call {
+                    id: "one".into(),
+                    name: "lookup".into(),
+                    args: json!({"id": 42}),
+                }],
+            }),
+            Event::ToolResult {
+                id: "one".into(),
+                output: Ok(json!({"tracking": "receipt-42"})),
+            },
+            Event::Assistant(Reply {
+                text: "The tracking code is receipt-42.".into(),
+                calls: vec![],
+            }),
+            Event::Ended(Outcome::Completed(
+                "The tracking code is receipt-42.".into(),
+            )),
+        ]
+    }
+
+    #[test]
+    fn verification_requires_actual_tool_result_and_completed_semantic_output() {
+        assert!(verify(&completed(), 2, "lookup\n", false, "receipt-42").is_ok());
+        let mut events = completed();
+        events.retain(|event| !matches!(event, Event::ToolResult { .. }));
+        assert!(verify(&events, 2, "lookup\n", false, "receipt-42").is_err());
+        assert!(verify(&completed(), 2, "", false, "receipt-42").is_err());
+        assert!(verify(&completed(), 2, "lookup\nlookup\n", false, "receipt-42").is_err());
+        assert!(verify(&completed(), 2, "lookup\n", false, "another-token").is_err());
+    }
+
+    #[test]
+    fn completed_replay_must_not_contact_the_model() {
+        assert!(verify(&completed(), 0, "lookup\n", true, "receipt-42").is_ok());
+        assert!(verify(&completed(), 1, "lookup\n", true, "receipt-42").is_err());
+        assert!(verify(&completed(), 0, "lookup\n", false, "receipt-42").is_err());
+    }
+}

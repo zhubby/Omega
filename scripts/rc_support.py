@@ -1,0 +1,129 @@
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import shutil
+import signal
+import subprocess
+import time
+
+
+def fingerprint(path):
+    contents = Path(path).read_bytes()
+    return {'bytes': len(contents), 'sha256': hashlib.sha256(contents).hexdigest()}
+
+
+def export_source(root, manifest, destination):
+    root = Path(root).resolve()
+    destination = Path(destination)
+    selected = []
+    seen = set()
+    for name in Path(manifest).read_text().splitlines():
+        if not name or name.startswith('#'):
+            continue
+        relative = PurePosixPath(name)
+        if (relative.is_absolute() or '..' in relative.parts or '\\' in name
+                or relative.as_posix() != name or name in seen):
+            raise ValueError(f'Invalid or duplicate source path: {name}')
+        if any(part in {'.git', 'target', '__pycache__', 'node_modules'}
+               or (part.startswith('.') and name != '.gitignore')
+               for part in relative.parts):
+            raise ValueError(f'Excluded source path: {name}')
+        if relative.suffix not in {'.rs', '.toml', '.lock', '.md', '.py', '.sh', '.json', '.txt'} and name != '.gitignore':
+            raise ValueError(f'Unexpected source file type: {name}')
+        source = root
+        for part in relative.parts:
+            source = source / part
+            if source.is_symlink():
+                raise ValueError(f'Symlink in source path: {name}')
+        if not source.is_file():
+            raise FileNotFoundError(f'Missing source file: {name}')
+        seen.add(name)
+        selected.append((name, source))
+    if not selected:
+        raise ValueError('Empty source manifest')
+    destination.mkdir(parents=True, exist_ok=False)
+    entries = []
+    for name, source in selected:
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        entries.append({'path': name, **fingerprint(target)})
+    return entries
+
+
+def save_report(path, report):
+    path = Path(path)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + '\n')
+    temporary.replace(path)
+
+
+def stop_process_group(process):
+    for action in [signal.SIGTERM, signal.SIGKILL]:
+        try:
+            os.killpg(process.pid, action)
+        except ProcessLookupError:
+            pass
+        if action == signal.SIGTERM:
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                pass
+    process.wait()
+
+
+def run_stage(name, command, cwd, environment, timeout, log):
+    started = time.monotonic()
+    result = {
+        'name': name, 'command': list(map(str, command)), 'cwd': str(cwd),
+        'log': str(log), 'status': 'failed', 'exit_code': 127, 'timed_out': False,
+    }
+    process = None
+    with Path(log).open('wb') as stream:
+        try:
+            process = subprocess.Popen(command, cwd=cwd, env=environment,
+                                       stdout=stream, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+            code = process.wait(timeout=timeout)
+            result['exit_code'] = code if code >= 0 else 128 - code
+            result['status'] = 'passed' if code == 0 else 'failed'
+        except subprocess.TimeoutExpired:
+            result.update(exit_code=124, timed_out=True)
+            stream.write(b'\nRC stage timed out\n')
+        except KeyboardInterrupt:
+            result.update(exit_code=130, interrupted=True)
+            stream.write(b'\nRC stage interrupted\n')
+        except OSError as error:
+            stream.write(f'\n{error}\n'.encode())
+        finally:
+            if process is not None:
+                stop_process_group(process)
+    result['seconds'] = round(time.monotonic() - started, 3)
+    return result
+
+
+def collect_artifacts(log, names, target_directory, destination):
+    found = {}
+    for line in Path(log).read_text(errors='replace').splitlines():
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if item.get('reason') != 'compiler-artifact' or not item.get('executable'):
+            continue
+        name = item['target']['name']
+        if name not in names or 'bin' not in item['target']['kind']:
+            continue
+        source = Path(item['executable'])
+        if source.is_symlink() or not source.resolve().is_relative_to(target_directory.resolve()):
+            raise ValueError(f'Artifact outside isolated build directory: {source}')
+        if not source.is_file() or not os.access(source, os.X_OK):
+            raise ValueError(f'Artifact is not executable: {source}')
+        destination.mkdir(parents=True, exist_ok=True)
+        target = destination / name
+        shutil.copy2(source, target)
+        found[name] = {'path': str(target), 'built_from': str(source), **fingerprint(target)}
+    if set(found) != set(names):
+        raise ValueError(f'Missing artifacts: {sorted(set(names) - set(found))}')
+    return found

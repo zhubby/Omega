@@ -1,0 +1,599 @@
+use crate::{CancellationToken, EventStream, EventStreamError, RunId, RuntimeEvent};
+use omega_core::{Call, Event, Outcome};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use tokio::sync::watch;
+
+#[derive(Debug, thiserror::Error, Clone, PartialEq)]
+pub enum Error {
+    #[error("subtask exceeds parent permissions or belongs to another runtime")]
+    SubtaskScope,
+    #[error("subtask depth limit exceeded")]
+    SubtaskDepth,
+    #[error("insufficient run budget")]
+    SubtaskBudget,
+    #[error("session busy")]
+    Busy,
+    #[error("command input differs")]
+    CommandConflict,
+    #[error("invalid tool: {0}")]
+    InvalidTool(String),
+    #[error("Tokio runtime required")]
+    NoRuntime,
+    #[error("invalid cursor")]
+    Cursor,
+    #[error("storage failure")]
+    Storage,
+    #[error("revision conflict")]
+    Conflict,
+    #[error("invalid, stale or expired decision")]
+    Stale,
+    #[error("external effects must be reconciled before cancellation")]
+    ReconciliationRequired,
+    #[error("run configuration changed")]
+    Configuration,
+    #[error("unsupported snapshot version")]
+    UnsupportedSnapshotVersion,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Ticket {
+    pub key: String,
+    pub call: Call,
+    pub principal: String,
+    pub expires: u64,
+    pub binding: String,
+    #[serde(default)]
+    pub prepared: Option<Value>,
+    #[serde(default)]
+    pub replay_safe: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+pub enum Phase {
+    #[default]
+    Ready,
+    Waiting(Ticket),
+    Decided(Ticket, bool),
+    Executing(Ticket),
+    Reconcile(Ticket),
+}
+impl Phase {
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Waiting(_) => "waiting_approval",
+            Self::Decided(_, _) => "decided",
+            Self::Executing(_) => "executing",
+            Self::Reconcile(_) => "reconcile",
+        }
+    }
+}
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Record {
+    pub command: String,
+    pub events: Vec<Event>,
+    pub phase: Phase,
+    pub cancelled: bool,
+    pub config: String,
+    #[serde(default)]
+    pub(crate) limits: (usize, usize),
+    #[serde(default)]
+    pub(crate) lifecycle: Vec<RuntimeEvent>,
+    #[serde(default)]
+    pub(crate) children: std::collections::BTreeMap<String, crate::subtasks::ChildRecord>,
+    #[serde(default)]
+    pub(crate) joining: Option<Outcome>,
+    #[serde(default)]
+    context_report: Option<crate::ContextReport>,
+    #[serde(default)]
+    decisions: HashMap<String, (String, bool)>,
+}
+impl Record {
+    pub fn context_report(&self) -> Option<&crate::ContextReport> {
+        self.context_report.as_ref()
+    }
+
+    pub(crate) fn initialize_lifecycle(&mut self) -> Result<(), Error> {
+        let run_id = RunId::new(format!("run-{}", uuid::Uuid::new_v4().simple()))
+            .map_err(|_| Error::Storage)?;
+        self.lifecycle.push(RuntimeEvent::RunStarted { run_id });
+        for event in &self.events {
+            if matches!(event, Event::Assistant(_)) {
+                self.lifecycle.push(RuntimeEvent::ModelStarted);
+            }
+            if let Some(event) = committed_event(event) {
+                self.lifecycle.push(event);
+            }
+        }
+        if !matches!(self.events.last(), Some(Event::Ended(_))) {
+            self.record_phase();
+        }
+        Ok(())
+    }
+
+    pub(crate) fn record_phase(&mut self) {
+        self.lifecycle.push(match &self.phase {
+            Phase::Waiting(ticket) => RuntimeEvent::ApprovalRequested {
+                key: ticket.key.clone(),
+            },
+            Phase::Executing(ticket) => RuntimeEvent::ToolStarted {
+                call_id: ticket.call.id.clone(),
+                name: ticket.call.name.clone(),
+            },
+            Phase::Reconcile(ticket) => RuntimeEvent::ReconcileRequested {
+                key: ticket.key.clone(),
+            },
+            _ => return,
+        });
+    }
+
+    pub(crate) fn reconcile(
+        &mut self,
+        key: &str,
+        principal: &str,
+        output: Result<Value, String>,
+    ) -> Result<(), Error> {
+        let Phase::Reconcile(ticket) = &self.phase else {
+            return Err(Error::Stale);
+        };
+        if self.cancelled || key != ticket.key || principal != ticket.principal {
+            return Err(Error::Stale);
+        }
+        self.events.push(Event::ToolResult {
+            id: ticket.call.id.clone(),
+            output,
+        });
+        self.phase = Phase::Ready;
+        Ok(())
+    }
+}
+
+fn committed_event(event: &Event) -> Option<RuntimeEvent> {
+    Some(match event {
+        Event::Started(_) => return None,
+        Event::Assistant(_) => RuntimeEvent::ModelCompleted,
+        Event::ToolResult { id, output } => RuntimeEvent::ToolCompleted {
+            call_id: id.clone(),
+            ok: output.is_ok(),
+        },
+        Event::Ended(Outcome::Completed(_)) => RuntimeEvent::RunCompleted,
+        Event::Ended(Outcome::Failed(reason)) => RuntimeEvent::RunFailed {
+            reason: reason.clone(),
+        },
+        Event::Ended(Outcome::Cancelled) => RuntimeEvent::RunCancelled,
+    })
+}
+#[derive(Clone, Serialize, Deserialize, Default)]
+pub struct Session {
+    pub revision: i64,
+    pub runs: Vec<Record>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RecoveryState {
+    Empty,
+    Resume,
+    WaitingApproval,
+    NeedsReconciliation,
+    Completed,
+}
+
+impl Session {
+    pub fn recovery_state(&self) -> Result<RecoveryState, Error> {
+        if self.revision < 0 {
+            return Err(Error::Storage);
+        }
+        for record in &self.runs {
+            if record.events.is_empty() || omega_core::State::replay(&record.events).is_err() {
+                return Err(Error::Storage);
+            }
+        }
+        let Some(record) = self.runs.last() else {
+            return Ok(RecoveryState::Empty);
+        };
+        if matches!(record.events.last(), Some(Event::Ended(_))) {
+            return Ok(RecoveryState::Completed);
+        }
+        match &record.phase {
+            Phase::Waiting(_) => Ok(RecoveryState::WaitingApproval),
+            Phase::Reconcile(_)
+            | Phase::Executing(Ticket {
+                replay_safe: false, ..
+            }) => Ok(RecoveryState::NeedsReconciliation),
+            _ => Ok(RecoveryState::Resume),
+        }
+    }
+}
+pub trait RunStore: Send + Sync {
+    fn load(&self, session: &str) -> Result<Session, Error>;
+    fn commit(&self, session: &str, next: &Session) -> Result<(), Error>;
+}
+#[derive(Default)]
+pub struct MemoryStore(Mutex<HashMap<String, Session>>);
+impl RunStore for MemoryStore {
+    fn load(&self, key: &str) -> Result<Session, Error> {
+        Ok(self
+            .0
+            .lock()
+            .map_err(|_| Error::Storage)?
+            .get(key)
+            .cloned()
+            .unwrap_or_default())
+    }
+    fn commit(&self, key: &str, next: &Session) -> Result<(), Error> {
+        let mut sessions = self.0.lock().map_err(|_| Error::Storage)?;
+        let current = sessions.entry(key.into()).or_default();
+        if next.revision != current.revision + 1 {
+            return Err(Error::Conflict);
+        }
+        *current = next.clone();
+        Ok(())
+    }
+}
+pub(crate) fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+struct Journal {
+    session: Session,
+    error: Option<Error>,
+}
+#[derive(Clone)]
+pub struct RunHandle {
+    pub(crate) scope: crate::subtasks::Scope,
+    key: String,
+    run_id: crate::RunId,
+    store: Arc<dyn RunStore>,
+    journal: Arc<Mutex<Journal>>,
+    progress: watch::Sender<usize>,
+    event_stream: crate::EventStream,
+    previews: EventStream,
+    cancel: CancellationToken,
+}
+impl RunHandle {
+    pub(crate) fn begin(
+        store: Arc<dyn RunStore>,
+        key: &str,
+        input: &str,
+        command: &str,
+        config: String,
+        scope: crate::subtasks::Scope,
+        cancel: CancellationToken,
+    ) -> Result<(Self, bool), Error> {
+        let mut session = store.load(key)?;
+        session.recovery_state()?;
+        if let Some(index) = session.runs.iter().position(|run| run.command == command) {
+            let record = &session.runs[index];
+            if record.events.first() != Some(&Event::Started(input.into())) {
+                return Err(Error::CommandConflict);
+            }
+            if !matches!(record.events.last(), Some(Event::Ended(_))) && record.config != config {
+                return Err(Error::Configuration);
+            }
+            if record.lifecycle.is_empty() {
+                session.runs[index].initialize_lifecycle()?;
+                session.revision += 1;
+                store.commit(key, &session)?;
+            }
+            session.runs.truncate(index + 1);
+        } else {
+            if session
+                .runs
+                .last()
+                .is_some_and(|run| !matches!(run.events.last(), Some(Event::Ended(_))))
+            {
+                return Err(Error::Busy);
+            }
+            let mut record = Record {
+                command: command.into(),
+                events: vec![Event::Started(input.into())],
+                phase: Phase::Ready,
+                cancelled: false,
+                config,
+                limits: scope.limits,
+                lifecycle: Vec::new(),
+                children: Default::default(),
+                joining: None,
+                context_report: None,
+                decisions: HashMap::new(),
+            };
+            record.initialize_lifecycle()?;
+            session.runs.push(record);
+            session.revision += 1;
+            store.commit(key, &session)?;
+        }
+        let record = session.runs.last().ok_or(Error::Storage)?;
+        let active = !matches!(record.events.last(), Some(Event::Ended(_)));
+        if record.cancelled {
+            cancel.cancel()
+        }
+        let Some(RuntimeEvent::RunStarted { run_id }) = record.lifecycle.first() else {
+            return Err(Error::Storage);
+        };
+        let event_stream = EventStream::from_history(256, &record.lifecycle);
+        let handle = Self {
+            scope,
+            key: key.into(),
+            run_id: run_id.clone(),
+            store,
+            progress: watch::channel(record.events.len()).0,
+            event_stream,
+            previews: EventStream::new(256),
+            journal: Arc::new(Mutex::new(Journal {
+                session,
+                error: None,
+            })),
+            cancel,
+        };
+        Ok((handle, active))
+    }
+    pub(crate) fn read<T>(&self, read: impl FnOnce(&Record) -> T) -> Result<T, Error> {
+        let journal = self.journal.lock().map_err(|_| Error::Storage)?;
+        if let Some(error) = &journal.error {
+            return Err(error.clone());
+        }
+        Ok(read(journal.session.runs.last().ok_or(Error::Storage)?))
+    }
+    pub(crate) fn change(
+        &self,
+        edit: impl FnOnce(&mut Record) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let mut journal = self.journal.lock().map_err(|_| Error::Storage)?;
+        if let Some(error) = &journal.error {
+            return Err(error.clone());
+        }
+        let mut next = journal.session.clone();
+        let record = next.runs.last_mut().ok_or(Error::Storage)?;
+        if matches!(record.events.last(), Some(Event::Ended(_))) {
+            return Err(Error::Stale);
+        }
+        let previous_size = record.events.len();
+        let cursor = record.lifecycle.len();
+        edit(record)?;
+        record.lifecycle.extend(
+            record.events[previous_size..]
+                .iter()
+                .filter_map(committed_event),
+        );
+        let committed = record.lifecycle[cursor..].to_vec();
+        let size = record.events.len();
+        next.revision += 1;
+        let result = self.store.commit(&self.key, &next);
+        let mut sequence = None;
+        match &result {
+            Ok(()) => {
+                journal.session = next;
+                for event in committed {
+                    sequence = self.event_stream.push(event).ok();
+                }
+            }
+            Err(error) => {
+                journal.error = Some(error.clone());
+                self.cancel.cancel();
+            }
+        }
+        drop(journal);
+        if let Some(sequence) = sequence {
+            self.event_stream.notify(sequence);
+        }
+        self.progress.send_replace(size);
+        result
+    }
+    pub fn phase(&self) -> Result<Phase, Error> {
+        self.read(|run| run.phase.clone())
+    }
+    pub fn run_id(&self) -> &crate::RunId {
+        &self.run_id
+    }
+    pub fn status(&self) -> Result<crate::RunStatus, Error> {
+        self.read(|run| {
+            match (
+                &run.phase,
+                run.events.last(),
+                run.cancelled || self.cancel.is_cancelled(),
+            ) {
+                (_, Some(Event::Ended(Outcome::Completed(_))), _) => crate::RunStatus::Completed,
+                (_, Some(Event::Ended(Outcome::Failed(_))), _) => crate::RunStatus::Failed,
+                (_, Some(Event::Ended(Outcome::Cancelled)), _) => crate::RunStatus::Cancelled,
+                (_, _, true) => crate::RunStatus::Cancelling,
+                _ if run.joining.is_some() => crate::RunStatus::WaitingChildren,
+                (Phase::Waiting(_), _, _) => crate::RunStatus::WaitingApproval,
+                (Phase::Reconcile(_), _, _) => crate::RunStatus::WaitingReconcile,
+                (Phase::Ready, Some(Event::Started(_)), _) if run.lifecycle.len() == 1 => {
+                    crate::RunStatus::Queued
+                }
+                _ => crate::RunStatus::Running,
+            }
+        })
+    }
+    pub fn event_stream(&self) -> crate::EventStream {
+        self.event_stream.reader()
+    }
+    pub fn runtime_events(
+        &self,
+        after: u64,
+    ) -> Result<Vec<crate::RuntimeEvent>, crate::EventStreamError> {
+        let cursor = usize::try_from(after).map_err(|_| EventStreamError::Cursor)?;
+        self.read(|run| run.lifecycle.get(cursor..).map(<[RuntimeEvent]>::to_vec))
+            .map_err(|_| EventStreamError::Closed)?
+            .ok_or(EventStreamError::Cursor)
+    }
+    pub fn preview_stream(&self) -> EventStream {
+        self.previews.reader()
+    }
+    pub(crate) fn preview(&self, event: RuntimeEvent) {
+        let _ = self.previews.publish(event);
+    }
+    pub fn context_report(&self) -> Result<Option<crate::ContextReport>, Error> {
+        self.read(|run| run.context_report.clone())
+    }
+    pub(crate) fn start_model(&self, report: crate::ContextReport) -> Result<(), Error> {
+        self.change(|run| {
+            if run.cancelled || self.cancel.is_cancelled() {
+                return Err(Error::Stale);
+            }
+            if run.remaining(self.scope.limits).0 == 0 {
+                return Err(Error::SubtaskBudget);
+            }
+            if report.dropped_events > 0 {
+                run.lifecycle.push(RuntimeEvent::ContextTrimmed {
+                    report: report.clone(),
+                });
+            }
+            run.context_report = Some(report);
+            run.lifecycle.push(RuntimeEvent::ModelStarted);
+            Ok(())
+        })
+    }
+    pub(crate) fn pending_phase(&self, cursor: usize) -> Result<Option<Phase>, Error> {
+        self.read(|run| (run.events.len() == cursor).then(|| run.phase.clone()))
+    }
+    pub fn resolve(&self, key: &str, principal: &str, allow: bool) -> Result<(), Error> {
+        if let Some((actor, decision)) = self.read(|run| run.decisions.get(key).cloned())? {
+            return if actor == principal && decision == allow {
+                Ok(())
+            } else {
+                Err(Error::Stale)
+            };
+        }
+        self.change(|run| {
+            let Phase::Waiting(ticket) = &run.phase else {
+                return Err(Error::Stale);
+            };
+            if run.cancelled
+                || self.cancel.is_cancelled()
+                || key != ticket.key
+                || principal != ticket.principal
+                || now() >= ticket.expires
+            {
+                return Err(Error::Stale);
+            }
+            run.phase = Phase::Decided(ticket.clone(), allow);
+            run.decisions.insert(key.into(), (principal.into(), allow));
+            Ok(())
+        })
+    }
+    pub fn reconcile(
+        &self,
+        key: &str,
+        principal: &str,
+        output: Result<Value, String>,
+    ) -> Result<(), Error> {
+        self.change(|run| {
+            if self.cancel.is_cancelled() {
+                return Err(Error::Stale);
+            }
+            run.reconcile(key, principal, output)
+        })
+    }
+    pub fn try_cancel(&self) -> Result<(), Error> {
+        self.change(|run| {
+            if run.has_unresolved_effect() {
+                return Err(Error::ReconciliationRequired);
+            }
+            run.cancelled = true;
+            Ok(())
+        })?;
+        self.cancel.cancel();
+        Ok(())
+    }
+    pub fn cancel(&self) {
+        let _ = self.try_cancel();
+    }
+    pub fn events(&self) -> Result<Vec<Event>, Error> {
+        self.read_after(0)
+    }
+    pub fn read_after(&self, cursor: usize) -> Result<Vec<Event>, Error> {
+        self.read(|run| run.events.get(cursor..).map(<[Event]>::to_vec))?
+            .ok_or(Error::Cursor)
+    }
+    pub fn subscribe(&self) -> watch::Receiver<usize> {
+        self.progress.subscribe()
+    }
+    pub async fn wait(&self) -> Result<Outcome, Error> {
+        let mut progress = self.subscribe();
+        loop {
+            if let Some(Event::Ended(result)) = self.read(|run| run.events.last().cloned())? {
+                return Ok(result);
+            }
+            progress.changed().await.map_err(|_| Error::Storage)?;
+        }
+    }
+    pub(crate) fn previous(&self) -> Vec<Event> {
+        let journal = self.journal.lock().unwrap();
+        let runs = &journal.session.runs;
+        runs[..runs.len() - 1]
+            .iter()
+            .filter(|run| matches!(run.events.last(), Some(Event::Ended(Outcome::Completed(_)))))
+            .flat_map(|run| run.events[..run.events.len() - 1].iter().cloned())
+            .collect()
+    }
+    pub(crate) fn token(&self) -> CancellationToken {
+        self.cancel.child_token()
+    }
+    pub(crate) async fn cancelled(&self) {
+        self.cancel.cancelled().await;
+    }
+    pub(crate) fn transition(&self, phase: Phase) -> Result<(), Error> {
+        self.change(|run| {
+            if run.cancelled || self.cancel.is_cancelled() {
+                return Err(Error::Stale);
+            }
+            run.phase = phase;
+            run.record_phase();
+            Ok(())
+        })
+    }
+    pub(crate) fn append(&self, event: Event) -> Result<(), Error> {
+        self.change(|run| {
+            if run.cancelled || self.cancel.is_cancelled() {
+                return Err(Error::Stale);
+            }
+            if let Event::Assistant(reply) = &event
+                && reply.calls.len() > run.remaining(self.scope.limits).1
+            {
+                return Err(Error::SubtaskBudget);
+            }
+            run.events.push(event);
+            run.phase = Phase::Ready;
+            Ok(())
+        })
+    }
+    pub(crate) async fn finish(&self, outcome: Outcome) {
+        let mut updates = self.subscribe();
+        loop {
+            let mut waiting = false;
+            let result = self.change(|run| {
+                let result = if run.cancelled || self.cancel.is_cancelled() {
+                    Outcome::Cancelled
+                } else {
+                    outcome.clone()
+                };
+                waiting = run.active_children() != 0;
+                if waiting {
+                    run.joining = Some(result);
+                } else {
+                    run.joining = None;
+                    run.events.push(Event::Ended(result));
+                }
+                Ok(())
+            });
+            if result.is_err() || !waiting {
+                return;
+            }
+            while matches!(self.read(Record::active_children), Ok(count) if count > 0) {
+                if updates.changed().await.is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}

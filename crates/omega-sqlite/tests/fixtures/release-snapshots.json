@@ -1,0 +1,58 @@
+[
+  {
+    "name": "legacy-v1-completed", "version": 1, "expected": "completed",
+    "session": {"revision": 1, "runs": [{
+      "command": "cmd", "config": "v1", "cancelled": false, "phase": "Ready",
+      "events": [{"Started": "input"}, {"Ended": {"Completed": "done"}}]
+    }]}
+  },
+  {
+    "name": "current-v2-resume", "version": 2, "expected": "resume",
+    "session": {"revision": 1, "runs": [{
+      "command": "cmd", "config": "v1", "cancelled": false, "phase": "Ready",
+      "events": [{"Started": "input"}], "limits": [8, 8], "lifecycle": [],
+      "children": {}, "joining": null, "context_report": null, "decisions": {}
+    }]}
+  },
+  {
+    "name": "legacy-v1-approval", "version": 1, "expected": "approval",
+    "session": {"revision": 1, "runs": [{
+      "command": "cmd", "config": "v1", "cancelled": false,
+      "events": [{"Started": "input"}, {"Assistant": {"text": "", "calls": [{"id": "call", "name": "write", "args": {}}]}}],
+      "phase": {"Waiting": {"key": "ticket", "call": {"id": "call", "name": "write", "args": {}}, "principal": "owner", "expires": 9999999999, "binding": "write-v1"}}
+    }]}
+  },
+  {
+    "name": "current-v2-executing", "version": 2, "expected": "reconcile",
+    "session": {"revision": 1, "runs": [{
+      "command": "cmd", "config": "v1", "cancelled": false,
+      "events": [{"Started": "input"}, {"Assistant": {"text": "", "calls": [{"id": "call", "name": "write", "args": {}}]}}],
+      "phase": {"Executing": {"key": "ticket", "call": {"id": "call", "name": "write", "args": {}}, "principal": "owner", "expires": 9999999999, "binding": "write-v1", "prepared": null, "replay_safe": false}}
+    }]}
+  },
+  {
+    "name": "current-v2-reconcile", "version": 2, "expected": "reconcile",
+    "session": {"revision": 1, "runs": [{
+      "command": "cmd", "config": "v1", "cancelled": false,
+      "events": [{"Started": "input"}, {"Assistant": {"text": "", "calls": [{"id": "call", "name": "write", "args": {}}]}}],
+      "phase": {"Reconcile": {"key": "ticket", "call": {"id": "call", "name": "write", "args": {}}, "principal": "owner", "expires": 9999999999, "binding": "write-v1", "prepared": null, "replay_safe": false}}
+    }]}
+  },
+  {
+    "name": "future-version", "version": 999, "expected": "unsupported",
+    "session": {"revision": 1, "runs": []}
+  },
+  {
+    "name": "damaged-empty-history", "version": 2, "expected": "damaged",
+    "session": {"revision": 1, "runs": [{
+      "command": "cmd", "config": "v1", "cancelled": false, "phase": "Ready", "events": []
+    }]}
+  },
+  {
+    "name": "damaged-orphan-tool-result", "version": 2, "expected": "damaged",
+    "session": {"revision": 1, "runs": [{
+      "command": "cmd", "config": "v1", "cancelled": false, "phase": "Ready",
+      "events": [{"Started": "input"}, {"ToolResult": {"id": "unknown", "output": {"Ok": "bad"}}}]
+    }]}
+  }
+]

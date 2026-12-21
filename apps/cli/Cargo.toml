@@ -1,0 +1,21 @@
+[package]
+name = "omega-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "omega"
+path = "src/main.rs"
+
+[dependencies]
+omega = { path = "../../crates/omega" }
+omega-sqlite = { path = "../../crates/omega-sqlite" }
+omega-rig = { path = "../../crates/omega-rig" }
+omega-mcp = { path = "../../crates/omega-mcp" }
+omega-protocol = { path = "../../crates/omega-protocol" }
+tokio.workspace = true
+clap = { version = "4", features=["derive"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

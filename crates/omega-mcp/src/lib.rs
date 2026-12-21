@@ -1,0 +1,122 @@
+use omega::{AuthorizedAction, Builder, CancellationToken, Executor, ToolSpec, async_trait};
+use rmcp::{
+    ServiceExt,
+    model::{CallToolRequestParams, Tool},
+    service::{RoleClient, RunningService},
+    transport::TokioChildProcess,
+};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{collections::HashSet, sync::Arc, time::Duration};
+use tokio::{process::Command, time::timeout};
+
+const LIMIT: Duration = Duration::from_secs(30);
+type Client = Arc<RunningService<RoleClient, ()>>;
+pub struct Mcp {
+    client: Client,
+    tools: Vec<(ToolSpec, Tool)>,
+}
+struct Remote {
+    client: Client,
+    tool: Tool,
+}
+
+impl Mcp {
+    pub async fn connect(namespace: &str, program: &str, args: &[&str]) -> Result<Self, String> {
+        if namespace.is_empty()
+            || !namespace
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        {
+            return Err("invalid namespace".into());
+        }
+        let mut command = Command::new(program);
+        command
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .args(args)
+            .kill_on_drop(true);
+        let transport = TokioChildProcess::new(command).map_err(|error| error.to_string())?;
+        let client = Arc::new(
+            timeout(LIMIT, ().serve(transport))
+                .await
+                .map_err(|_| "MCP initialization timeout")?
+                .map_err(|error| error.to_string())?,
+        );
+        let catalog = timeout(LIMIT, client.list_all_tools())
+            .await
+            .map_err(|_| "MCP list timeout")?
+            .map_err(|error| error.to_string())?;
+        let mut names = HashSet::new();
+        let mut tools = vec![];
+        for tool in catalog {
+            let name = format!("{namespace}__{}", tool.name);
+            if tool.name.is_empty() || !names.insert(name.clone()) {
+                return Err("duplicate or empty MCP name".into());
+            }
+            let mut spec = ToolSpec::new(name, Value::Object((*tool.input_schema).clone()));
+            let binding =
+                serde_json::to_vec(&(program, args, &tool)).map_err(|error| error.to_string())?;
+            spec.binding = hex::encode(Sha256::digest(binding));
+            tools.push((spec, tool));
+        }
+        Ok(Self { client, tools })
+    }
+    pub fn register(self, mut builder: Builder) -> Builder {
+        for (spec, tool) in self.tools {
+            builder = builder.tool(
+                spec,
+                Remote {
+                    client: self.client.clone(),
+                    tool,
+                },
+            );
+        }
+        builder
+    }
+}
+
+#[async_trait]
+impl Executor for Remote {
+    fn uncertain(&self, error: &str) -> bool {
+        matches!(error, "MCP call interrupted" | "MCP timeout" | "cancelled")
+    }
+    async fn execute(
+        &self,
+        action: AuthorizedAction,
+        cancel: CancellationToken,
+    ) -> Result<Value, String> {
+        let work = async {
+            let tools = self
+                .client
+                .list_all_tools()
+                .await
+                .map_err(|_| "MCP unavailable")?;
+            let mut matching = tools.iter().filter(|tool| tool.name == self.tool.name);
+            if matching.next() != Some(&self.tool) || matching.next().is_some() {
+                return Err("MCP tool changed".into());
+            }
+            let args = action
+                .call()
+                .args
+                .as_object()
+                .ok_or("expected object")?
+                .clone();
+            let params = CallToolRequestParams::new(self.tool.name.clone()).with_arguments(args);
+            let result = self
+                .client
+                .peer()
+                .call_tool(params)
+                .await
+                .map_err(|_| "MCP call interrupted")?;
+            if result.is_error == Some(true) {
+                return Err("MCP tool failed".into());
+            }
+            match result.structured_content {
+                Some(value) => Ok(value),
+                None => serde_json::to_value(result.content).map_err(|error| error.to_string()),
+            }
+        };
+        tokio::select! {_=cancel.cancelled()=>Err("cancelled".into()),result=timeout(LIMIT,work)=>result.map_err(|_|"MCP timeout")?}
+    }
+}
