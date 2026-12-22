@@ -11,6 +11,15 @@ fn events(output: &Output) -> Vec<Value> {
 
 #[test]
 fn unresolved_effects_require_reconciliation_without_repeating_tools() {
+    verify_unresolved("disconnect");
+}
+
+#[test]
+fn timed_out_mcp_call_keeps_its_original_ticket() {
+    verify_unresolved("stall");
+}
+
+fn verify_unresolved(mode: &str) {
     let directory = tempfile::tempdir().unwrap();
     let log = directory.path().join("tool-calls");
     let invoke = |extra: &[&str]| {
@@ -31,7 +40,9 @@ fn unresolved_effects_require_reconciliation_without_repeating_tools() {
                     "/../../crates/omega-mcp/tests/fixture.py"
                 ),
                 "--arg",
-                "disconnect",
+                mode,
+                "--tool-timeout",
+                "1",
                 "--arg",
                 log.to_str().unwrap(),
                 "order",
@@ -54,6 +65,7 @@ fn unresolved_effects_require_reconciliation_without_repeating_tools() {
     let uncertain = invoke(&["--approve", ticket["key"].as_str().unwrap()]);
     assert_eq!(uncertain.status.code(), Some(21), "{uncertain:?}");
     let reconciliation: Value = serde_json::from_slice(&uncertain.stderr).unwrap();
+    assert_eq!(reconciliation["key"], ticket["key"]);
     assert!(!events(&uncertain).is_empty());
     assert_eq!(std::fs::read_to_string(&log).unwrap(), "order\n");
     let still_uncertain = invoke(&[]);

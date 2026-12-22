@@ -68,6 +68,7 @@ pub enum AcpErrorCode {
     CursorExpired,
     ConfigurationMismatch,
     RecoveryConflict,
+    ModelTimeout,
 }
 
 impl AcpErrorCode {
@@ -86,6 +87,7 @@ impl AcpErrorCode {
             Self::CursorExpired => -32006,
             Self::ConfigurationMismatch => -32007,
             Self::RecoveryConflict => -32008,
+            Self::ModelTimeout => -32009,
         }
     }
 
@@ -104,6 +106,7 @@ impl AcpErrorCode {
             Self::CursorExpired => "CURSOR_EXPIRED",
             Self::ConfigurationMismatch => "CONFIGURATION_MISMATCH",
             Self::RecoveryConflict => "RECOVERY_CONFLICT",
+            Self::ModelTimeout => "MODEL_TIMEOUT",
         }
     }
 }

@@ -213,6 +213,11 @@ impl Turn {
                     Outcome::Failed(reason) if reason == "turn limit" => {
                         result(&self.id, json!({"stopReason":"max_turn_requests"}))
                     }
+                    Outcome::Failed(reason) if reason == "model timeout" => error(
+                        &self.id,
+                        AcpErrorCode::ModelTimeout,
+                        "Model response timed out",
+                    ),
                     Outcome::Failed(_) => error(
                         &self.id,
                         AcpErrorCode::StorageFailure,

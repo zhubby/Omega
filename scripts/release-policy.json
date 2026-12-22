@@ -1,6 +1,6 @@
 {
   "format": "omega-delivery-policy-v1",
-  "product_version": "0.1.0",
+  "product_version": "0.2.0",
   "target": {
     "system": "Darwin",
     "machine": "arm64",

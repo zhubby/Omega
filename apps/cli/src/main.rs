@@ -1,76 +1,252 @@
-use clap::Parser;
+use clap::{Args, Parser, Subcommand};
 use omega::*;
 use omega_mcp::Mcp;
 use omega_protocol::CliExitCode;
 use omega_rig::{Protocol, RigModel};
 use omega_sqlite::SqliteStore;
-use std::{path::PathBuf, process::ExitCode, sync::Arc};
+use std::{path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
+
+type CliResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Parser)]
-#[command(about = "Run or resume an Omega command. Pending decisions exit with code 20.")]
+#[command(
+    version,
+    subcommand_negates_reqs = true,
+    about = "Run or resume an Omega command. Pending decisions exit with code 20."
+)]
 struct Options {
-    #[arg(required_unless_present = "list_skills")]
+    #[command(subcommand)]
+    command: Option<Command>,
+    #[arg(required_unless_present = "list_skills", requires = "id")]
     prompt: Option<String>,
-    #[arg(long, required_unless_present = "list_skills")]
+    #[arg(long, global = true)]
     id: Option<String>,
-    #[arg(long, default_value = ".omega/skills")]
-    skills_dir: PathBuf,
     #[arg(long, conflicts_with = "skill")]
     list_skills: bool,
-    #[arg(long, value_name = "NAME")]
-    skill: Vec<String>,
-    #[arg(long, default_value = "local")]
+    #[arg(long, global = true, default_value = "local")]
     session: String,
-    #[arg(long, default_value = "omega.db")]
+    #[arg(long, global = true, default_value = "omega.db")]
     db: PathBuf,
-    #[arg(long, default_value = "http://127.0.0.1:18991")]
-    endpoint: String,
-    #[arg(long, default_value = "qwen3")]
-    model: String,
-    #[arg(long)]
-    messages: bool,
-    #[arg(long)]
+    #[arg(long, global = true)]
     json: bool,
-    #[arg(long)]
+    #[command(flatten)]
+    run: RunOptions,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Read stored sessions offline or explicitly resume a saved command.
+    Sessions {
+        #[command(subcommand)]
+        action: Option<Sessions>,
+    },
+}
+
+#[derive(Subcommand)]
+enum Sessions {
+    /// Print an array of stored session IDs.
+    List,
+    /// Show the revision and command states without conversation content.
+    Inspect,
+    /// Print saved events for a command, defaulting to the latest.
+    Replay,
+    /// Print the complete session snapshot as JSON. May contain sensitive data.
+    Export,
+    /// Resume an existing command using its saved input and original settings.
+    Resume,
+}
+
+#[derive(Args)]
+struct RunOptions {
+    #[arg(global = true, long, default_value = ".omega/skills")]
+    skills_dir: PathBuf,
+    #[arg(global = true, long, value_name = "NAME")]
+    skill: Vec<String>,
+    /// Deadline for a complete model response, in seconds.
+    #[arg(global = true, long, value_parser = clap::value_parser!(u64).range(1..))]
+    model_timeout: Option<u64>,
+    /// Deadline for each tool execution after approval, in seconds.
+    #[arg(global = true, long, value_parser = clap::value_parser!(u64).range(1..))]
+    tool_timeout: Option<u64>,
+    #[arg(global = true, long, default_value = "http://127.0.0.1:18991")]
+    endpoint: String,
+    #[arg(global = true, long, default_value = "qwen3")]
+    model: String,
+    #[arg(global = true, long)]
+    messages: bool,
+    #[arg(global = true, long)]
     mcp: Option<String>,
-    #[arg(long, requires = "mcp", allow_hyphen_values = true)]
+    #[arg(global = true, long, requires = "mcp", allow_hyphen_values = true)]
     arg: Vec<String>,
-    #[arg(long, requires = "mcp")]
+    #[arg(global = true, long, requires = "mcp")]
     demo: bool,
-    #[arg(long, conflicts_with = "reject")]
+    #[arg(global = true, long, conflicts_with = "reject")]
     approve: Option<String>,
-    #[arg(long)]
+    #[arg(global = true, long)]
     reject: Option<String>,
-    #[arg(long, requires = "result")]
+    #[arg(global = true, long, requires = "result")]
     reconcile: Option<String>,
-    #[arg(long, requires = "reconcile")]
+    #[arg(global = true, long, requires = "reconcile")]
     result: Option<String>,
 }
 
+fn outcome_code(outcome: &Outcome) -> ExitCode {
+    if matches!(outcome, Outcome::Completed(_)) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+fn replay(record: &Record) -> CliResult<ExitCode> {
+    for event in &record.events {
+        println!("{}", serde_json::to_string(event)?);
+    }
+    if let Some(Event::Ended(outcome)) = record.events.last() {
+        return Ok(outcome_code(outcome));
+    }
+    let (ticket, code) = match &record.phase {
+        Phase::Waiting(ticket) => (ticket, CliExitCode::NeedsApproval),
+        Phase::Reconcile(ticket) => (ticket, CliExitCode::NeedsReconciliation),
+        Phase::Executing(ticket) if !ticket.replay_safe => {
+            (ticket, CliExitCode::NeedsReconciliation)
+        }
+        _ => return Err("command incomplete, use sessions resume to continue".into()),
+    };
+    eprintln!("{}", serde_json::to_string(ticket)?);
+    Ok(ExitCode::from(code as u8))
+}
+
+fn saved_command<'a>(session: &'a Session, id: Option<&str>) -> CliResult<&'a Record> {
+    match id {
+        Some(id) => session.runs.iter().find(|record| record.command == id),
+        None => session.runs.last(),
+    }
+    .ok_or_else(|| "command not found".into())
+}
+
+async fn sessions(
+    store: Arc<SqliteStore>,
+    session: &str,
+    command: Sessions,
+    id: Option<&str>,
+    run: RunOptions,
+) -> CliResult<ExitCode> {
+    if id.is_some() && !matches!(command, Sessions::Replay | Sessions::Resume) {
+        return Err("--id applies only to sessions replay and resume".into());
+    }
+    if !matches!(command, Sessions::Resume)
+        && (run.approve.is_some() || run.reject.is_some() || run.reconcile.is_some())
+    {
+        return Err("use sessions resume to apply a decision".into());
+    }
+    if matches!(command, Sessions::List) {
+        println!("{}", serde_json::to_string(&store.session_keys()?)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    let saved = store.load(session)?;
+    if saved.revision == 0 {
+        return Err("session not found".into());
+    }
+    saved.recovery_state()?;
+    match command {
+        Sessions::List => unreachable!(),
+        Sessions::Inspect => {
+            let runs = saved.runs.iter().map(|record| {
+                let status = match record.events.last() {
+                    Some(Event::Ended(Outcome::Completed(_))) => "completed",
+                    Some(Event::Ended(Outcome::Failed(_))) => "failed",
+                    Some(Event::Ended(Outcome::Cancelled)) => "cancelled",
+                    _ => record.phase.as_str(),
+                };
+                serde_json::json!({"command": record.command, "status": status, "events": record.events.len()})
+            }).collect::<Vec<_>>();
+            println!(
+                "{}",
+                serde_json::json!({"session":session, "revision":saved.revision, "runs":runs})
+            );
+        }
+        Sessions::Export => println!("{}", serde_json::to_string(&saved)?),
+        Sessions::Replay => return replay(saved_command(&saved, id)?),
+        Sessions::Resume => {
+            let record = saved_command(&saved, id)?;
+            let Some(Event::Started(prompt)) = record.events.first() else {
+                return Err(Error::Storage.into());
+            };
+            return execute(store, session, prompt, &record.command, run, Some(record)).await;
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
-    let options = Options::parse();
-    let mut skills = Vec::new();
-    if options.list_skills || !options.skill.is_empty() {
-        let catalog = SkillCatalog::discover(&options.skills_dir)?;
-        if options.list_skills {
-            if options.json {
-                let metadata = catalog.list().collect::<Vec<_>>();
-                println!("{}", serde_json::to_string(&metadata)?);
-            } else {
-                for metadata in catalog.list() {
-                    println!("{}", serde_json::to_string(metadata)?);
-                }
+async fn main() -> CliResult<ExitCode> {
+    let mut options = Options::parse();
+    match options.command {
+        Some(Command::Sessions {
+            action: Some(action),
+        }) => {
+            if options.prompt.is_some() || options.list_skills {
+                return Err("session commands do not accept a prompt or --list-skills".into());
             }
-            return Ok(ExitCode::SUCCESS);
+            let store = Arc::new(SqliteStore::open_existing(&options.db)?);
+            return sessions(
+                store,
+                &options.session,
+                action,
+                options.id.as_deref(),
+                options.run,
+            )
+            .await;
         }
-        for name in &options.skill {
-            skills.push(catalog.load(name)?);
+        // Preserve literal prompts named "sessions" from the original CLI.
+        Some(Command::Sessions { action: None })
+            if options.id.is_some() && options.prompt.is_none() =>
+        {
+            options.prompt = Some("sessions".to_owned());
         }
+        Some(Command::Sessions { action: None }) => {
+            return Err("choose a command with sessions --help".into());
+        }
+        None => {}
+    }
+    if options.list_skills {
+        let catalog = SkillCatalog::discover(&options.run.skills_dir)?;
+        if options.json {
+            let metadata = catalog.list().collect::<Vec<_>>();
+            println!("{}", serde_json::to_string(&metadata)?);
+        } else {
+            for metadata in catalog.list() {
+                println!("{}", serde_json::to_string(metadata)?);
+            }
+        }
+        return Ok(ExitCode::SUCCESS);
     }
     let prompt = options.prompt.ok_or("missing prompt")?;
     let id = options.id.ok_or("missing command id")?;
     let store = Arc::new(SqliteStore::open(&options.db)?);
+    let saved = store.load(&options.session)?;
+    saved.recovery_state()?;
+    let record = saved.runs.iter().find(|record| record.command == id);
+    execute(store, &options.session, &prompt, &id, options.run, record).await
+}
+
+async fn execute(
+    store: Arc<SqliteStore>,
+    session: &str,
+    prompt: &str,
+    id: &str,
+    options: RunOptions,
+    saved: Option<&Record>,
+) -> CliResult<ExitCode> {
+    if let Some(record) = saved {
+        if !matches!(record.events.first(), Some(Event::Started(input)) if input == prompt) {
+            return Err(Error::CommandConflict.into());
+        }
+        if matches!(record.events.last(), Some(Event::Ended(_))) {
+            return replay(record);
+        }
+    }
     let protocol = if options.messages {
         Protocol::Messages
     } else {
@@ -83,12 +259,7 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
             args: serde_json::json!({}),
         };
         let mut script = vec![];
-        let saved = store.load(&options.session)?;
-        if !saved
-            .runs
-            .iter()
-            .any(|run| run.command == id && run.events.len() > 1)
-        {
+        if saved.is_none_or(|run| run.events.len() == 1) {
             script.push(vec![Frame::Call(call), Frame::Done]);
         }
         script.push(vec![Frame::Text("demo complete".into()), Frame::Done]);
@@ -106,14 +277,25 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
             &key,
         ))
     };
-    for skill in skills {
-        builder = builder.skill(skill);
+    if let Some(seconds) = options.model_timeout {
+        builder = builder.model_timeout(Duration::from_secs(seconds));
+    }
+    if let Some(seconds) = options.tool_timeout {
+        builder = builder.tool_timeout(Duration::from_secs(seconds));
+    }
+    if !options.skill.is_empty() {
+        let catalog = SkillCatalog::discover(&options.skills_dir)?;
+        for name in &options.skill {
+            builder = builder.skill(catalog.load(name)?);
+        }
     }
     if let Some(program) = options.mcp {
         let args = options.arg.iter().map(String::as_str).collect::<Vec<_>>();
-        builder = Mcp::connect("remote", &program, &args)
-            .await?
-            .register(builder);
+        let mut mcp = Mcp::connect("remote", &program, &args).await?;
+        if let Some(seconds) = options.tool_timeout {
+            mcp = mcp.call_timeout(Duration::from_secs(seconds));
+        }
+        builder = mcp.register(builder);
     }
     let version = serde_json::to_string(&(
         options.demo,
@@ -127,7 +309,7 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
         .policy(|call: &Call| call.name.starts_with("remote__"))
         .approval("local", 600)
         .build()?;
-    let run = runtime.start(&options.session, &prompt, &id)?;
+    let run = runtime.start(session, prompt, id)?;
     let mut updates = run.subscribe();
     let mut decision = options
         .approve
@@ -140,11 +322,7 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
             println!("{}", serde_json::to_string(&event)?);
             cursor += 1;
             if let Event::Ended(result) = event {
-                return Ok(if matches!(result, Outcome::Completed(_)) {
-                    ExitCode::SUCCESS
-                } else {
-                    ExitCode::FAILURE
-                });
+                return Ok(outcome_code(&result));
             }
         }
         match run.phase()? {

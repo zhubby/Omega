@@ -12,6 +12,7 @@ use std::{
     io::{self, BufRead, Read, Write},
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 use tokio::sync::mpsc;
 use turn::Turn;
@@ -23,6 +24,12 @@ struct Options {
     endpoint: String,
     #[arg(long, default_value = "qwen3")]
     model: String,
+    /// Deadline for a complete model response, in seconds.
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
+    model_timeout: Option<u64>,
+    /// Deadline for each tool execution after approval, in seconds.
+    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
+    tool_timeout: Option<u64>,
     #[arg(long, default_value = "omega-acp.db")]
     db: PathBuf,
     #[arg(long)]
@@ -114,6 +121,12 @@ fn build_runtime(
         ])
         .to_string(),
     );
+    if let Some(seconds) = options.model_timeout {
+        builder = builder.model_timeout(Duration::from_secs(seconds));
+    }
+    if let Some(seconds) = options.tool_timeout {
+        builder = builder.tool_timeout(Duration::from_secs(seconds));
+    }
     if options.workspace_root.is_some() {
         let workspace = RestrictedWorkspace::new(cwd).map_err(|_| INVALID)?;
         let mut tools = CodingTools::new(workspace);
@@ -202,29 +215,29 @@ impl Agent {
 
     fn events(&self, params: &Value) -> Result<Value, Failure> {
         let (history, _) = self.history(params)?;
-        let all_events = history
-            .runs
-            .iter()
-            .flat_map(|record| record.events.iter())
-            .collect::<Vec<_>>();
+        let event_count: usize = history.runs.iter().map(|record| record.events.len()).sum();
         let parameter = |key: &str, default: usize| match params.get(key) {
             Some(value) => usize::try_from(value.as_u64().ok_or(INVALID)?).map_err(|_| INVALID),
             None => Ok(default),
         };
         let cursor = parameter("cursor", 0)?;
         let limit = parameter("limit", 64)?;
-        if !(1..=128).contains(&limit) || cursor > all_events.len() {
+        if !(1..=128).contains(&limit) || cursor > event_count {
             return Err(INVALID);
         }
-        let end = cursor.saturating_add(limit).min(all_events.len());
-        let events = all_events[cursor..end]
+        let end = cursor.saturating_add(limit).min(event_count);
+        let events = history
+            .runs
             .iter()
+            .flat_map(|record| &record.events)
+            .skip(cursor)
+            .take(limit)
             .map(|event| serde_json::to_value(event).map_err(|_| STORAGE))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(json!({
             "events": events,
             "nextCursor": end,
-            "hasMore": end < all_events.len(),
+            "hasMore": end < event_count,
         }))
     }
 

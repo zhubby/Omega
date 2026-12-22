@@ -18,6 +18,7 @@ import dist_check
 
 
 POLICY = Path(__file__).resolve().parents[1] / 'release-policy.json'
+VERSION = '0.2.0'
 
 
 def write_json(path, value):
@@ -28,7 +29,7 @@ def fixture(root):
     root.mkdir()
     source = root / 'source'
     files = {
-        'Cargo.toml': '[workspace.package]\nversion = "0.1.0"\n',
+        'Cargo.toml': f'[workspace.package]\nversion = "{VERSION}"\n',
         'Cargo.lock': 'version = 4\n',
         'README.md': 'original SDK documentation\n',
         'scripts/release-check.sh': '#!/bin/sh\nexit 0\n',
@@ -78,7 +79,7 @@ class FixtureCase(unittest.TestCase):
 class InputTests(FixtureCase):
     def test_valid_input_binds_source_version_target_and_all_artifacts(self):
         result = validate_rc(self.root, self.policy)
-        self.assertEqual(result['version'], '0.1.0')
+        self.assertEqual(result['version'], VERSION)
         self.assertEqual(result['source_identity'], self.report['source_identity'])
         self.assertEqual(set(result['artifacts']), {'omega', 'omega-acp', 'omega-rc-host'})
 
@@ -383,8 +384,10 @@ class DriverTests(FixtureCase):
                         if mode == 'interrupt':
                             raise KeyboardInterrupt
                         code = 'raise SystemExit(73)' if mode == 'failure' else 'import time; time.sleep(5)'
+                        # Only the timeout case should race interpreter startup.
+                        deadline = 0.05 if mode == 'timeout' else timeout
                         return run_stage(name, [sys.executable, '-c', code], cwd,
-                                         environment, 0.05, log)
+                                         environment, deadline, log)
                     return self.passing_stage(name, command, cwd, environment, timeout, log)
 
                 code, output, report = self.run_driver(operation)
@@ -393,7 +396,7 @@ class DriverTests(FixtureCase):
                 self.assertEqual(report['stages']['gate']['status'], 'failed')
                 self.assertEqual(report['stages']['sdk_build']['status'], 'unverified')
                 self.assertEqual(report['stages']['acp']['status'], 'unverified')
-                self.assertTrue((output / 'packages/omega-0.1.0-source.tar.gz').is_file())
+                self.assertTrue((output / f'packages/omega-{VERSION}-source.tar.gz').is_file())
 
     def test_invalid_input_missing_tools_and_existing_output_cannot_pass(self):
         self.report['status'] = 'failed'

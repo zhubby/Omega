@@ -28,6 +28,7 @@ fn full_initialize_and_error_contracts_match_fixed_samples() {
         AcpErrorCode::CursorExpired,
         AcpErrorCode::ConfigurationMismatch,
         AcpErrorCode::RecoveryConflict,
+        AcpErrorCode::ModelTimeout,
     ];
     let actual: Vec<_> = errors
         .into_iter()

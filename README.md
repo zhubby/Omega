@@ -64,9 +64,17 @@ async fn main() -> Result<(), Error> {
 }
 ```
 
-The three arguments to `start` are the session ID, user input, and command ID. Choose a new command ID for each new request. Reusing the same ID and input returns the existing handle in that runtime. Changing the input returns `CommandConflict`. Starting a different command in a busy session returns `Busy`.
+The three arguments to `start` are the session ID, user input, and command ID. Choose a new command ID for each new request. Reusing the same ID and input returns a live handle or reopens the stored result with its original run ID. Changing the input returns `CommandConflict`. Starting a different command in a busy session returns `Busy`.
 
-Keep the Tokio runtime alive until the run finishes. Dropping a handle leaves its task running. The default limits are 16 model turns, 32 tool calls, and 1 MiB of generated text per turn.
+Keep the Tokio runtime alive until the run finishes. Dropping a handle leaves its task running. The runtime releases completed handles when their last owner drops them. A retained terminal handle keeps only its own record. The default memory store keeps the full session until you drop the store. The default limits are 16 model turns, 32 tool calls, and 1 MiB of generated text per turn.
+
+### Set timeouts
+
+Set `.model_timeout(Duration::from_secs(90))` and `.tool_timeout(Duration::from_secs(15))` on the builder with `std::time::Duration`. Both the CLI and ACP accept `--model-timeout 90 --tool-timeout 15` in positive whole seconds. The runtime has no default deadlines. You can change them when resuming a command.
+
+- The model deadline covers one complete streamed response. A timeout fails the run and discards partial calls. ACP reports `MODEL_TIMEOUT` with code `-32009`.
+- The tool deadline starts after approval. A replay-safe timeout becomes a tool error. A possible external effect keeps its original ticket and requires reconciliation.
+- Both deadlines request cooperative cancellation. They cannot interrupt blocking synchronous code or prove that a remote action stopped. Adapter deadlines also apply. MCP defaults to 30 seconds for each of initialization, catalog discovery and execution. The CLI sets the execution limit with `--tool-timeout`. SDK hosts can use `Mcp::call_timeout` before registration.
 
 ### Connect a model or tool
 
@@ -123,6 +131,30 @@ Approvals expire after 600 seconds. Reopening an expired request records `approv
 For a model-driven run, omit `--demo`. Pass the server executable with `--mcp` and repeat `--arg` for its arguments. The CLI prefixes tool names with `remote__` and rechecks definitions before execution. The child inherits only `PATH` from the host environment and runs with your OS permissions. Use trusted servers.
 
 **When upgrading**, finish pending MCP commands with the original binary in the original directory. The tool binding includes the canonical working directory and, on Unix, its device and inode. Older bindings lack this information, so resuming an unfinished command can return `Configuration`. Completed commands remain replayable.
+
+### Manage saved sessions
+
+The following commands open an existing database without starting the model, loading skills, or connecting to MCP. Stop any other process holding the database first. The default session is `local`.
+
+```sh
+./target/debug/omega sessions list --db target/demo.db
+./target/debug/omega sessions inspect --db target/demo.db --session local
+./target/debug/omega sessions replay --db target/demo.db --id order1
+umask 077
+./target/debug/omega sessions export --db target/demo.db > target/session.json
+```
+
+`list` prints a JSON array of session IDs. `inspect` reports the revision, command IDs, states and event counts. `export` writes the complete session as JSON, including prompts, tool results, configuration and any pending tickets. Keep exports private.
+
+`replay` prints committed events as JSON Lines. It preserves the original terminal exit code or reports pending tickets with code 20 or 21. Other incomplete commands exit with code 1. Repeating the original prompt with the same ID also replays a terminal result offline. A different input still fails.
+
+To continue work, use `sessions resume` with the original model, skills and tool settings. It reads the saved prompt and rejects unknown IDs. Both `resume` and `replay` select the latest command if you omit `--id`. For example, to approve a pending demo request after verifying its ticket, run
+
+```sh
+./target/debug/omega sessions resume --db target/demo.db --id order1 \
+  --demo --mcp python3 --arg "$PWD/crates/omega-mcp/tests/fixture.py" \
+  --arg ok --approve KEY
+```
 
 ### Use a local model
 
@@ -338,6 +370,16 @@ python3 -B -m unittest discover -s scripts/tests -q
 
 The release check runs formatting, Clippy with warnings denied, workspace tests, and doctests in order. For focused checks, run `cargo test --locked --offline -p omega-acp --test stdio` or `cargo run --locked --offline -p omega-rig --example workspace`.
 
+GitHub Actions runs the offline checks, script tests, standalone SDK checks and scripted restart on Linux x86_64 and macOS arm64 after fetching locked dependencies.
+
+To exercise one persistent runtime with 1,000 sequential commands, run the [long-session workload](crates/omega-sqlite/examples/long_session.rs).
+
+```sh
+cargo run --locked --offline --release -p omega-sqlite --example long_session
+```
+
+It uses a temporary SQLite database, fixed 1 KiB inputs, an 8,000-character budget and a local model that always returns `OK`. It prints p50 and p95 latency in microseconds for each block of 50 commands, plus resident memory in KiB on Linux. It then reopens the database, checks all 1,000 records and replays the first command with its original run ID.
+
 ### Provider compatibility
 
 The [provider probe](examples/provider_probe/tests/stream.rs) uses Rig 0.47.0 and a mock OpenAI Chat stream. Run `cargo test --locked --offline -p provider-probe` to check interleaved tool calls, response IDs, usage, the sample vendor field, missing finish frames, and stream cleanup. The default SDK has no Rig dependency. Only the probe enables Rig's test utilities.
@@ -346,13 +388,17 @@ The Rig adapter streams text as it arrives and emits complete tool calls after t
 
 ### Storage and protocol compatibility
 
-SQLite writes schema version 2 and reads versions 1 and 2. Unknown versions return `UnsupportedSnapshotVersion`. `Session::recovery_state()` validates the event history and distinguishes empty, resumable, waiting, unresolved, and completed sessions. Each commit replaces a session snapshot under a revision check. Long histories increase serialization and write costs. Omega keeps the full history in storage even when it trims model inputs.
+**Back up your database before upgrading.** SQLite reads snapshot versions 1, 2 and 3. A successful write upgrades that session to version 3, which older binaries cannot read. Offline inspection and replay leave legacy snapshots unchanged. Unknown versions return `UnsupportedSnapshotVersion`.
+
+Version 3 keeps the current record in `sessions` and archives previous records in `session_runs`. Starting a new command archives its predecessor and updates the head in one revision-checked transaction. Later transitions rewrite only the current record. `RunStore::commit` still accepts a complete session. Custom stores inherit a full-snapshot fallback for `commit_latest`.
+
+`Session::recovery_state()` checks event history, command uniqueness and ordering, then distinguishes empty, resumable, waiting, unresolved and completed sessions. Starting a command still loads and validates the full history, so read costs grow with session length. Trimming model inputs leaves stored history intact.
 
 New snapshot fields use defaults for older records. A legacy run gets a run ID and reconstructable lifecycle events when first reopened. `RunStatus` uses stable snake_case names, and `Phase::as_str()` supplies ACP phase names. [`omega-protocol`](crates/omega-protocol/src/lib.rs) defines the initialization response, CLI exit codes, and JSON-RPC errors. Clients can read the stable error name in `data.code`, including `PROTOCOL_VERSION_UNSUPPORTED` for a version mismatch.
 
 ### Release checks
 
-Omega is at **0.1.0**. Use local source dependencies. The minimum supported Rust version, license, and public distribution channel remain open. The following checks run locally and do not publish artifacts.
+The workspace version is **0.2.0**. Use local source dependencies. The minimum supported Rust version, license, and public distribution channel remain open. The following checks run locally and do not publish artifacts.
 
 | Check | Command | What it verifies |
 | --- | --- | --- |

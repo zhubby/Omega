@@ -20,6 +20,8 @@ for line in sys.stdin:
         if len(sys.argv) > 2:
             with open(sys.argv[2], 'a') as log:
                 log.write(request["params"]["name"] + '\n')
+        if mode == "stall":
+            continue
         if mode == "disconnect":
             sys.exit(0)
         assert request["params"]["name"] == "order"

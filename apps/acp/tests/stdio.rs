@@ -18,6 +18,20 @@ fn acp_stdio_contract() {
 }
 
 #[test]
+fn timeouts_require_positive_whole_seconds() {
+    for option in ["--model-timeout", "--tool-timeout"] {
+        for value in ["0", "0.5"] {
+            let output = std::process::Command::new(support::binary())
+                .args([option, value])
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(2));
+            assert!(String::from_utf8_lossy(&output.stderr).contains(option));
+        }
+    }
+}
+
+#[test]
 fn write_mode_requires_an_explicit_workspace() {
     let output = std::process::Command::new(support::binary())
         .arg("--allow-write")

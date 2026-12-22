@@ -51,6 +51,7 @@ crates/omega-runtime/tests/public_contract.rs
 crates/omega-runtime/tests/skills.rs
 crates/omega-runtime/tests/subtasks.rs
 crates/omega-sqlite/Cargo.toml
+crates/omega-sqlite/examples/long_session.rs
 crates/omega-sqlite/src/lib.rs
 crates/omega-sqlite/tests/coding_recovery.rs
 crates/omega-sqlite/tests/fixtures/release-snapshots.json
@@ -58,6 +59,7 @@ crates/omega-sqlite/tests/hardening.rs
 crates/omega-sqlite/tests/recovery.rs
 crates/omega-sqlite/tests/release_compatibility.rs
 crates/omega-sqlite/tests/subtasks.rs
+crates/omega-sqlite/tests/timeouts.rs
 crates/omega/Cargo.toml
 crates/omega/examples/order.rs
 crates/omega/src/lib.rs

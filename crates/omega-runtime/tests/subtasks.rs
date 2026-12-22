@@ -273,3 +273,30 @@ async fn reservations_are_not_reclaimed_or_double_charged() {
     parent.cancel();
     assert_eq!(parent.wait().await.unwrap(), Outcome::Cancelled);
 }
+
+#[tokio::test]
+async fn released_children_reopen_without_running_or_reserving_twice() {
+    let runtime = Runtime::builder(Routing).build().unwrap();
+    let parent = runtime.start("s", "hold", "parent").unwrap();
+    let spec = Subtask::new("child", "hello", 1, 0);
+    let child = runtime.start_child(&parent, spec.clone()).unwrap();
+    let id = child.run_id().clone();
+    let outcome = child.wait().await.unwrap();
+    let report = parent.subtask_report().unwrap();
+    drop(child);
+    let replay = runtime.child(&parent, "child").unwrap();
+    assert_eq!(replay.run_id(), &id);
+    assert_eq!(replay.wait().await.unwrap(), outcome);
+    drop(replay);
+    assert!(matches!(
+        runtime.start_child(&parent, Subtask::new("child", "hello", 2, 0)),
+        Err(Error::CommandConflict)
+    ));
+    assert_eq!(runtime.start_child(&parent, spec).unwrap().run_id(), &id);
+    assert_eq!(parent.subtask_report().unwrap(), report);
+    parent.try_cancel().unwrap();
+    parent.wait().await.unwrap();
+    drop(parent);
+    let parent = runtime.start("s", "hold", "parent").unwrap();
+    assert_eq!(runtime.child(&parent, "child").unwrap().run_id(), &id);
+}

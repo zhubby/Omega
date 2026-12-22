@@ -15,10 +15,12 @@ type Client = Arc<RunningService<RoleClient, ()>>;
 pub struct Mcp {
     client: Client,
     tools: Vec<(ToolSpec, Tool)>,
+    call_timeout: Duration,
 }
 struct Remote {
     client: Client,
     tool: Tool,
+    call_timeout: Duration,
 }
 
 impl Mcp {
@@ -73,7 +75,17 @@ impl Mcp {
             spec.binding = hex::encode(binding.clone().chain_update(definition).finalize());
             tools.push((spec, tool));
         }
-        Ok(Self { client, tools })
+        Ok(Self {
+            client,
+            tools,
+            call_timeout: LIMIT,
+        })
+    }
+    /// Bound each tool recheck and invocation together. Initialization and
+    /// initial catalog discovery retain their independent 30-second limits.
+    pub fn call_timeout(mut self, limit: Duration) -> Self {
+        self.call_timeout = limit;
+        self
     }
     pub fn register(self, mut builder: Builder) -> Builder {
         for (spec, tool) in self.tools {
@@ -82,6 +94,7 @@ impl Mcp {
                 Remote {
                     client: self.client.clone(),
                     tool,
+                    call_timeout: self.call_timeout,
                 },
             );
         }
@@ -130,6 +143,6 @@ impl Executor for Remote {
                 None => serde_json::to_value(result.content).map_err(|error| error.to_string()),
             }
         };
-        tokio::select! {_=cancel.cancelled()=>Err("cancelled".into()),result=timeout(LIMIT,work)=>result.map_err(|_|"MCP timeout")?}
+        tokio::select! {_=cancel.cancelled()=>Err("cancelled".into()),result=timeout(self.call_timeout,work)=>result.map_err(|_|"MCP timeout")?}
     }
 }

@@ -189,12 +189,25 @@ pub enum RecoveryState {
 }
 
 impl Session {
+    // A terminal handle never writes again. Its earlier history remains in the store.
+    fn retain_latest(&mut self) {
+        if self.runs.capacity() > 1 {
+            self.runs = self.runs.pop().into_iter().collect();
+        }
+    }
+
     pub fn recovery_state(&self) -> Result<RecoveryState, Error> {
         if self.revision < 0 {
             return Err(Error::Storage);
         }
-        for record in &self.runs {
-            if record.events.is_empty() || omega_core::State::replay(&record.events).is_err() {
+        let mut commands = std::collections::HashSet::new();
+        for (index, record) in self.runs.iter().enumerate() {
+            if record.events.is_empty()
+                || !commands.insert(&record.command)
+                || (index + 1 < self.runs.len()
+                    && !matches!(record.events.last(), Some(Event::Ended(_))))
+                || omega_core::State::replay(&record.events).is_err()
+            {
                 return Err(Error::Storage);
             }
         }
@@ -217,6 +230,13 @@ impl Session {
 pub trait RunStore: Send + Sync {
     fn load(&self, session: &str) -> Result<Session, Error>;
     fn commit(&self, session: &str, next: &Session) -> Result<(), Error>;
+
+    /// Commit one appended or updated final record at the next revision.
+    /// The caller must leave every earlier record unchanged. Stores which
+    /// only support full snapshots can use the default implementation.
+    fn commit_latest(&self, session: &str, next: &Session) -> Result<(), Error> {
+        self.commit(session, next)
+    }
 }
 #[derive(Default)]
 pub struct MemoryStore(Mutex<HashMap<String, Session>>);
@@ -233,10 +253,30 @@ impl RunStore for MemoryStore {
     fn commit(&self, key: &str, next: &Session) -> Result<(), Error> {
         let mut sessions = self.0.lock().map_err(|_| Error::Storage)?;
         let current = sessions.entry(key.into()).or_default();
-        if next.revision != current.revision + 1 {
+        if current.revision.checked_add(1) != Some(next.revision) {
             return Err(Error::Conflict);
         }
         *current = next.clone();
+        Ok(())
+    }
+    fn commit_latest(&self, key: &str, next: &Session) -> Result<(), Error> {
+        let record = next.runs.last().ok_or(Error::Storage)?;
+        let mut sessions = self.0.lock().map_err(|_| Error::Storage)?;
+        let current = sessions.entry(key.into()).or_default();
+        if current.revision.checked_add(1) != Some(next.revision) {
+            return Err(Error::Conflict);
+        }
+        if next.runs.len() == current.runs.len() + 1 {
+            current.runs.push(record.clone());
+        } else if next.runs.len() == current.runs.len()
+            && let Some(last) = current.runs.last_mut()
+            && last.command == record.command
+        {
+            *last = record.clone();
+        } else {
+            return Err(Error::Conflict);
+        }
+        current.revision = next.revision;
         Ok(())
     }
 }
@@ -252,12 +292,14 @@ struct Journal {
     error: Option<Error>,
 }
 #[derive(Clone)]
-pub struct RunHandle {
+pub struct RunHandle(pub(crate) Arc<RunInner>);
+
+pub(crate) struct RunInner {
     pub(crate) scope: crate::subtasks::Scope,
     key: String,
     run_id: crate::RunId,
     store: Arc<dyn RunStore>,
-    journal: Arc<Mutex<Journal>>,
+    journal: Mutex<Journal>,
     progress: watch::Sender<usize>,
     event_stream: crate::EventStream,
     previews: EventStream,
@@ -285,7 +327,7 @@ impl RunHandle {
             }
             if record.lifecycle.is_empty() {
                 session.runs[index].initialize_lifecycle()?;
-                session.revision += 1;
+                session.revision = session.revision.checked_add(1).ok_or(Error::Storage)?;
                 store.commit(key, &session)?;
             }
             session.runs.truncate(index + 1);
@@ -312,8 +354,8 @@ impl RunHandle {
             };
             record.initialize_lifecycle()?;
             session.runs.push(record);
-            session.revision += 1;
-            store.commit(key, &session)?;
+            session.revision = session.revision.checked_add(1).ok_or(Error::Storage)?;
+            store.commit_latest(key, &session)?;
         }
         let record = session.runs.last().ok_or(Error::Storage)?;
         let active = !matches!(record.events.last(), Some(Event::Ended(_)));
@@ -324,24 +366,29 @@ impl RunHandle {
             return Err(Error::Storage);
         };
         let event_stream = EventStream::from_history(256, &record.lifecycle);
-        let handle = Self {
+        let run_id = run_id.clone();
+        let progress = watch::channel(record.events.len()).0;
+        if !active {
+            session.retain_latest();
+        }
+        let handle = Self(Arc::new(RunInner {
             scope,
             key: key.into(),
-            run_id: run_id.clone(),
+            run_id,
             store,
-            progress: watch::channel(record.events.len()).0,
+            progress,
             event_stream,
             previews: EventStream::new(256),
-            journal: Arc::new(Mutex::new(Journal {
+            journal: Mutex::new(Journal {
                 session,
                 error: None,
-            })),
+            }),
             cancel,
-        };
+        }));
         Ok((handle, active))
     }
     pub(crate) fn read<T>(&self, read: impl FnOnce(&Record) -> T) -> Result<T, Error> {
-        let journal = self.journal.lock().map_err(|_| Error::Storage)?;
+        let journal = self.0.journal.lock().map_err(|_| Error::Storage)?;
         if let Some(error) = &journal.error {
             return Err(error.clone());
         }
@@ -351,18 +398,17 @@ impl RunHandle {
         &self,
         edit: impl FnOnce(&mut Record) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        let mut journal = self.journal.lock().map_err(|_| Error::Storage)?;
+        let mut journal = self.0.journal.lock().map_err(|_| Error::Storage)?;
         if let Some(error) = &journal.error {
             return Err(error.clone());
         }
-        let mut next = journal.session.clone();
-        let record = next.runs.last_mut().ok_or(Error::Storage)?;
+        let mut record = journal.session.runs.last().ok_or(Error::Storage)?.clone();
         if matches!(record.events.last(), Some(Event::Ended(_))) {
             return Err(Error::Stale);
         }
         let previous_size = record.events.len();
         let cursor = record.lifecycle.len();
-        edit(record)?;
+        edit(&mut record)?;
         record.lifecycle.extend(
             record.events[previous_size..]
                 .iter()
@@ -370,40 +416,47 @@ impl RunHandle {
         );
         let committed = record.lifecycle[cursor..].to_vec();
         let size = record.events.len();
-        next.revision += 1;
-        let result = self.store.commit(&self.key, &next);
+        let terminal = matches!(record.events.last(), Some(Event::Ended(_)));
+        let next = &mut journal.session;
+        next.revision = next.revision.checked_add(1).ok_or(Error::Storage)?;
+        let previous = std::mem::replace(next.runs.last_mut().ok_or(Error::Storage)?, record);
+        let result = self.0.store.commit_latest(&self.0.key, next);
         let mut sequence = None;
         match &result {
             Ok(()) => {
-                journal.session = next;
+                if terminal {
+                    next.retain_latest();
+                }
                 for event in committed {
-                    sequence = self.event_stream.push(event).ok();
+                    sequence = self.0.event_stream.push(event).ok();
                 }
             }
             Err(error) => {
+                *next.runs.last_mut().ok_or(Error::Storage)? = previous;
+                next.revision -= 1;
                 journal.error = Some(error.clone());
-                self.cancel.cancel();
+                self.0.cancel.cancel();
             }
         }
         drop(journal);
         if let Some(sequence) = sequence {
-            self.event_stream.notify(sequence);
+            self.0.event_stream.notify(sequence);
         }
-        self.progress.send_replace(size);
+        self.0.progress.send_replace(size);
         result
     }
     pub fn phase(&self) -> Result<Phase, Error> {
         self.read(|run| run.phase.clone())
     }
     pub fn run_id(&self) -> &crate::RunId {
-        &self.run_id
+        &self.0.run_id
     }
     pub fn status(&self) -> Result<crate::RunStatus, Error> {
         self.read(|run| {
             match (
                 &run.phase,
                 run.events.last(),
-                run.cancelled || self.cancel.is_cancelled(),
+                run.cancelled || self.0.cancel.is_cancelled(),
             ) {
                 (_, Some(Event::Ended(Outcome::Completed(_))), _) => crate::RunStatus::Completed,
                 (_, Some(Event::Ended(Outcome::Failed(_))), _) => crate::RunStatus::Failed,
@@ -420,7 +473,7 @@ impl RunHandle {
         })
     }
     pub fn event_stream(&self) -> crate::EventStream {
-        self.event_stream.reader()
+        self.0.event_stream.reader()
     }
     pub fn runtime_events(
         &self,
@@ -432,20 +485,20 @@ impl RunHandle {
             .ok_or(EventStreamError::Cursor)
     }
     pub fn preview_stream(&self) -> EventStream {
-        self.previews.reader()
+        self.0.previews.reader()
     }
     pub(crate) fn preview(&self, event: RuntimeEvent) {
-        let _ = self.previews.publish(event);
+        let _ = self.0.previews.publish(event);
     }
     pub fn context_report(&self) -> Result<Option<crate::ContextReport>, Error> {
         self.read(|run| run.context_report.clone())
     }
     pub(crate) fn start_model(&self, report: crate::ContextReport) -> Result<(), Error> {
         self.change(|run| {
-            if run.cancelled || self.cancel.is_cancelled() {
+            if run.cancelled || self.0.cancel.is_cancelled() {
                 return Err(Error::Stale);
             }
-            if run.remaining(self.scope.limits).0 == 0 {
+            if run.remaining(self.0.scope.limits).0 == 0 {
                 return Err(Error::SubtaskBudget);
             }
             if report.dropped_events > 0 {
@@ -474,7 +527,7 @@ impl RunHandle {
                 return Err(Error::Stale);
             };
             if run.cancelled
-                || self.cancel.is_cancelled()
+                || self.0.cancel.is_cancelled()
                 || key != ticket.key
                 || principal != ticket.principal
                 || ticket.is_expired()
@@ -493,7 +546,7 @@ impl RunHandle {
         output: Result<Value, String>,
     ) -> Result<(), Error> {
         self.change(|run| {
-            if self.cancel.is_cancelled() {
+            if self.0.cancel.is_cancelled() {
                 return Err(Error::Stale);
             }
             run.reconcile(key, principal, output)
@@ -507,7 +560,7 @@ impl RunHandle {
             run.cancelled = true;
             Ok(())
         })?;
-        self.cancel.cancel();
+        self.0.cancel.cancel();
         Ok(())
     }
     pub fn cancel(&self) {
@@ -521,7 +574,7 @@ impl RunHandle {
             .ok_or(Error::Cursor)
     }
     pub fn subscribe(&self) -> watch::Receiver<usize> {
-        self.progress.subscribe()
+        self.0.progress.subscribe()
     }
     pub async fn wait(&self) -> Result<Outcome, Error> {
         let mut progress = self.subscribe();
@@ -533,7 +586,7 @@ impl RunHandle {
         }
     }
     pub(crate) fn previous(&self) -> Vec<Event> {
-        let journal = self.journal.lock().unwrap();
+        let journal = self.0.journal.lock().unwrap();
         let runs = &journal.session.runs;
         runs[..runs.len() - 1]
             .iter()
@@ -542,14 +595,14 @@ impl RunHandle {
             .collect()
     }
     pub(crate) fn token(&self) -> CancellationToken {
-        self.cancel.child_token()
+        self.0.cancel.child_token()
     }
     pub(crate) async fn cancelled(&self) {
-        self.cancel.cancelled().await;
+        self.0.cancel.cancelled().await;
     }
     pub(crate) fn transition(&self, phase: Phase) -> Result<(), Error> {
         self.change(|run| {
-            if run.cancelled || self.cancel.is_cancelled() {
+            if run.cancelled || self.0.cancel.is_cancelled() {
                 return Err(Error::Stale);
             }
             run.phase = phase;
@@ -559,11 +612,11 @@ impl RunHandle {
     }
     pub(crate) fn append(&self, event: Event) -> Result<(), Error> {
         self.change(|run| {
-            if run.cancelled || self.cancel.is_cancelled() {
+            if run.cancelled || self.0.cancel.is_cancelled() {
                 return Err(Error::Stale);
             }
             if let Event::Assistant(reply) = &event
-                && reply.calls.len() > run.remaining(self.scope.limits).1
+                && reply.calls.len() > run.remaining(self.0.scope.limits).1
             {
                 return Err(Error::SubtaskBudget);
             }
@@ -577,7 +630,7 @@ impl RunHandle {
         loop {
             let mut waiting = false;
             let result = self.change(|run| {
-                let result = if run.cancelled || self.cancel.is_cancelled() {
+                let result = if run.cancelled || self.0.cancel.is_cancelled() {
                     Outcome::Cancelled
                 } else {
                     outcome.clone()
@@ -600,5 +653,56 @@ impl RunHandle {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Frame, Runtime, ScriptedModel};
+
+    #[tokio::test]
+    async fn drivers_keep_active_runs_alive_and_release_terminal_history() {
+        let model = ScriptedModel::new((0..8).map(|_| vec![Frame::Text("ok".into()), Frame::Done]));
+        let store = Arc::new(MemoryStore::default());
+        let runtime = Runtime::builder(model.clone())
+            .store(store.clone())
+            .build()
+            .unwrap();
+        let first = runtime.start("s", "input", "0").unwrap();
+        let id = first.run_id().clone();
+        let weak = Arc::downgrade(&first.0);
+        drop(first);
+        let active = runtime.start("s", "input", "0").unwrap();
+        assert!(Arc::ptr_eq(&weak.upgrade().unwrap(), &active.0));
+        assert!(matches!(
+            runtime.start("s", "changed", "0"),
+            Err(Error::CommandConflict)
+        ));
+        assert!(matches!(runtime.start("s", "input", "1"), Err(Error::Busy)));
+        active.wait().await.unwrap();
+        drop(active);
+        tokio::task::yield_now().await;
+        assert!(weak.upgrade().is_none());
+
+        let mut retained = Vec::new();
+        for i in 1..8 {
+            let handle = runtime.start("s", "input", &i.to_string()).unwrap();
+            handle.wait().await.unwrap();
+            assert_eq!(handle.0.journal.lock().unwrap().session.runs.len(), 1);
+            retained.push(handle);
+        }
+        let replay = runtime.start("s", "input", "0").unwrap();
+        assert_eq!(replay.run_id(), &id);
+        assert_eq!(
+            replay.wait().await.unwrap(),
+            Outcome::Completed("ok".into())
+        );
+        assert_eq!(model.requests().len(), 8);
+        assert_eq!(store.load("s").unwrap().runs.len(), 8);
+        drop(retained);
+        let last = runtime.start("s", "input", "7").unwrap();
+        assert_eq!(last.0.journal.lock().unwrap().session.runs.len(), 1);
+        assert_eq!(runtime.0.handles.lock().unwrap().len(), 2);
     }
 }

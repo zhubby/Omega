@@ -1,0 +1,58 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.os }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x86_64
+          - os: macos-15
+            arch: arm64
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Check architecture and install Rust
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
+          rustc --version
+          cargo --version
+      - name: Fetch locked dependencies for all workspaces
+        run: |
+          cargo fetch --locked
+          cargo fetch --locked --manifest-path examples/rc_host/Cargo.toml
+          cargo fetch --locked --manifest-path examples/live_host/Cargo.toml
+          echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+      - name: Run workspace release checks
+        run: sh scripts/release-check.sh
+      - name: Test release scripts
+        run: python3 -B -m unittest discover -s scripts/tests -q
+      - name: Check standalone SDK hosts
+        run: |
+          for manifest in examples/rc_host/Cargo.toml examples/live_host/Cargo.toml; do
+            cargo fmt --manifest-path "$manifest" -- --check
+            cargo clippy --locked --offline --manifest-path "$manifest" --all-targets -- -D warnings
+            cargo test --locked --offline --manifest-path "$manifest"
+          done
+      - name: Run and replay the standalone scripted host
+        run: |
+          cargo run --locked --offline --manifest-path examples/rc_host/Cargo.toml -- "$RUNNER_TEMP/omega-rc-host"
+          cargo run --locked --offline --manifest-path examples/rc_host/Cargo.toml -- "$RUNNER_TEMP/omega-rc-host"

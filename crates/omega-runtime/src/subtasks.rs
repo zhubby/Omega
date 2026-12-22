@@ -214,7 +214,7 @@ impl RunHandle {
     }
 
     pub fn parent_id(&self) -> Option<&RunId> {
-        self.scope.parent.as_ref()
+        self.0.scope.parent.as_ref()
     }
     pub fn child_results(&self) -> Result<BTreeMap<String, Outcome>, Error> {
         self.read(|run| {
@@ -278,7 +278,7 @@ impl RunStore for ChildStore {
                 if run.active_children() >= self.concurrency {
                     return Err(Error::Busy);
                 }
-                let (turns, calls) = run.remaining(self.parent.scope.limits);
+                let (turns, calls) = run.remaining(self.parent.0.scope.limits);
                 let (requested, tools) = self.spec.limits;
                 if requested == 0 || requested > turns || tools > calls {
                     return Err(Error::SubtaskBudget);
@@ -302,38 +302,46 @@ impl RunStore for ChildStore {
 
 impl Runtime {
     fn check_owner(&self, parent: &RunHandle) -> Result<(), Error> {
-        if !parent.scope.owner.ptr_eq(&Arc::downgrade(&self.0)) {
+        if !parent.0.scope.owner.ptr_eq(&Arc::downgrade(&self.0)) {
             return Err(Error::SubtaskScope);
         }
         Ok(())
     }
     pub fn child(&self, parent: &RunHandle, command: &str) -> Result<RunHandle, Error> {
         self.check_owner(parent)?;
-        self.0
-            .children
-            .lock()
-            .map_err(|_| Error::Storage)?
-            .get(&(parent.run_id().clone(), command.into()))
-            .cloned()
-            .ok_or(Error::Stale)
+        let mut children = self.0.children.lock().map_err(|_| Error::Storage)?;
+        let key = (parent.run_id().clone(), command.into());
+        if let Some(child) = children.get(&key).and_then(Weak::upgrade) {
+            return Ok(RunHandle(child));
+        }
+        let spec = parent
+            .read(|run| run.children.get(command).map(|child| child.spec.clone()))?
+            .ok_or(Error::Stale)?;
+        let (child, active) = self.attach(parent, spec)?;
+        if active {
+            return Err(Error::Stale);
+        }
+        children.insert(key, Arc::downgrade(&child.0));
+        Ok(child)
     }
     pub fn start_child(&self, parent: &RunHandle, spec: Subtask) -> Result<RunHandle, Error> {
         self.check_owner(parent)?;
         let host = tokio::runtime::Handle::try_current().map_err(|_| Error::NoRuntime)?;
         let mut children = self.0.children.lock().map_err(|_| Error::Storage)?;
+        children.retain(|_, child| child.strong_count() > 0);
         let key = (parent.run_id().clone(), spec.command.clone());
-        if let Some(existing) = children.get(&key) {
-            if !parent.read(|run| {
-                run.children
-                    .get(&spec.command)
-                    .is_some_and(|child| child.spec == spec)
-            })? {
-                return Err(Error::CommandConflict);
-            }
-            return Ok(existing.clone());
+        if parent.read(|run| {
+            run.children
+                .get(&spec.command)
+                .is_some_and(|child| child.spec != spec)
+        })? {
+            return Err(Error::CommandConflict);
+        }
+        if let Some(existing) = children.get(&key).and_then(Weak::upgrade) {
+            return Ok(RunHandle(existing));
         }
         let (child, active) = self.attach(parent, spec)?;
-        children.insert(key, child.clone());
+        children.insert(key, Arc::downgrade(&child.0));
         if active {
             self.launch(&host, child.clone());
         }
@@ -342,16 +350,16 @@ impl Runtime {
     fn attach(&self, parent: &RunHandle, spec: Subtask) -> Result<(RunHandle, bool), Error> {
         CommandId::new(&spec.command).map_err(|_| Error::CommandConflict)?;
         let (concurrency, max_depth) = self.0.config.subtask_limits;
-        if parent.scope.depth >= max_depth {
+        if parent.0.scope.depth >= max_depth {
             return Err(Error::SubtaskDepth);
         }
-        if !spec.tools.is_subset(&parent.scope.tools) {
+        if !spec.tools.is_subset(&parent.0.scope.tools) {
             return Err(Error::SubtaskScope);
         }
         let scope = Scope {
-            owner: parent.scope.owner.clone(),
+            owner: parent.0.scope.owner.clone(),
             parent: Some(parent.run_id().clone()),
-            depth: parent.scope.depth + 1,
+            depth: parent.0.scope.depth + 1,
             limits: spec.limits,
             tools: spec.tools.clone(),
         };
@@ -375,9 +383,17 @@ impl Runtime {
         parent: &RunHandle,
         active: &mut Vec<RunHandle>,
     ) -> Result<(), Error> {
+        if parent.0.scope.depth == 0 {
+            self.0
+                .children
+                .lock()
+                .map_err(|_| Error::Storage)?
+                .retain(|_, child| child.strong_count() > 0);
+        }
         let specs = parent.read(|run| {
             run.children
                 .values()
+                .filter(|child| child.outcome().is_none())
                 .map(|child| child.spec.clone())
                 .collect::<Vec<_>>()
         })?;
@@ -389,7 +405,7 @@ impl Runtime {
                 .children
                 .lock()
                 .map_err(|_| Error::Storage)?
-                .insert(key, child.clone());
+                .insert(key, Arc::downgrade(&child.0));
             if fresh {
                 active.push(child);
             }

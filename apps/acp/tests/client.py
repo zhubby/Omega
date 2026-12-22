@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 resume = threading.Event()
+release_stalled_response = threading.Event()
 requests = []
 
 
@@ -30,6 +31,10 @@ class Model(BaseHTTPRequestHandler):
         if last['role'] == 'tool':
             chunk({'content': 'finished'})
             chunk({}, 'stop')
+        elif last['content'] == 'stall':
+            chunk({'content': 'incomplete'})
+            release_stalled_response.wait(8)
+            return
         elif last['content'] == 'stream':
             chunk({'content': 'first'})
             assert resume.wait(8)
@@ -108,6 +113,28 @@ with tempfile.TemporaryDirectory() as folder:
     root = Path(folder).resolve()
     (root / 'note.txt').write_text('NOTE_CONTENT')
     params = dict(cwd=str(root), mcpServers=[])
+    process = subprocess.Popen([sys.argv[1], '--db', str(root / 'timeout.db'),
+                                '--endpoint', f'http://127.0.0.1:{server.server_port}',
+                                '--model-timeout', '1', '--tool-timeout', '2'],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
+    try:
+        send('initialize', dict(protocolVersion=1), 1)
+        until(1)
+        send('session/new', params, 2)
+        session = until(2)[0]['sessionId']
+        prompt('stall', 3)
+        assert read()['params']['update']['content']['text'] == 'incomplete'
+        failure = read()
+        assert failure['id'] == 3 and failure['error']['message'] == 'Model response timed out', failure
+        assert failure['error']['code'] == -32009 and failure['error']['data']['code'] == 'MODEL_TIMEOUT'
+        send('session/events', dict(sessionId=session), 4)
+        assert until(4)[0]['events'] == [{'Started': 'stall'}, {'Ended': {'Failed': 'model timeout'}}]
+    finally:
+        release_stalled_response.set()
+        process.stdin.close()
+        process.wait(timeout=5)
+        assert process.returncode == 0
+
     for attempt in range(3):
         process = subprocess.Popen([sys.argv[1], '--db', str(root / 'sessions.db'), '--workspace-root', str(root),
                                     '--endpoint', f'http://127.0.0.1:{server.server_port}'],

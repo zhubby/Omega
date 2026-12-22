@@ -2,11 +2,20 @@
 
 ## 当前状态
 
-M19 建立发布候选的离线回归基线，workspace 版本保持 `0.1.0`。门禁通过不等于已发布 RC 或正式版，也不代表生产环境、真实云模型或所有操作系统已验证。
+当前工作区版本为 `0.2.0`。M19 至 M22 的验收记录对应 `0.1.0`。GitHub Actions 配置覆盖 Linux x86_64 与 macOS arm64。门禁通过不等于已发布 RC 或正式版，也不代表生产环境、真实云模型或所有操作系统已验证。
 
 M20 在此基础上提供[独立源码与产物宿主演练](rc-acceptance.md)，由 `sh scripts/rc-check.sh` 生成分阶段报告。该入口补上交付预检证据，但仍不等同于公开发布或真实供应商验收。
 
 M21 增加[源码与二进制分发演练](distribution-acceptance.md)，冻结 Darwin arm64 本地交付范围和实际工具基线，验证打包、解包后的源码与宿主。许可证与公开分发渠道仍未决，不承诺 MSRV、其他平台或 crates.io 安装。
+
+## v0.2.0 长会话与恢复验证
+
+```sh
+cargo run --locked --offline --release -p omega-sqlite --example long_session
+cargo test --locked --offline -p omega-sqlite --test hardening --test timeouts
+```
+
+长会话基准在同一运行时连续执行 1,000 条命令，按 50 条一组报告耗时分位数和 Linux 常驻内存，随后重开数据库并回放首条命令。并发测试让 16 个会话各执行 16 条命令，并逐条检查重复提交和上下文隔离。存储测试覆盖 v1/v2 升级、归档不可重写、事务回滚、历史缺失及重复命令。超时测试检查模型半截输出和工具执行后的未知结果。
 
 ## 一条命令验收
 
@@ -36,7 +45,7 @@ cargo test --offline --locked --workspace
 | --- | --- | --- |
 | SDK 状态 | `RunStatus::as_str/from_str`、`Phase::as_str` 名称及错误文本 | `crates/omega-runtime/tests/public_contract.rs` |
 | SDK 报告 | ContextReport（检索、Skills）、SubtaskReport 完整序列化字段 | 同目录 `fixtures/reports.json`；实际报告语义另由 context/skills/subtasks 测试验证 |
-| SQLite 版本 | v1 兼容默认字段、v2 读取、未知未来版本拒绝 | `crates/omega-sqlite/tests/release_compatibility.rs` |
+| SQLite 版本 | v1/v2 兼容读取、v3 分条归档和回滚、未知版本拒绝 | `crates/omega-sqlite/tests/release_compatibility.rs`、`hardening.rs` |
 | SQLite 恢复 | completed、resume、waiting、executing/reconcile 分类；损坏历史拒绝，逻辑行不变 | 同目录 `fixtures/release-snapshots.json` |
 | 崩溃与副作用 | 提交边界重启、已完成不重调模型、写入未确认必须核对 | `recovery.rs`、`coding_recovery.rs`、`subtasks.rs` |
 | ACP 初始化/错误 | 完整初始化字段、全部共享码表；真实进程的版本拒绝、解析错误及未知方法 | `apps/acp/tests/protocol_contract.rs`、`client.py` |
@@ -46,7 +55,7 @@ cargo test --offline --locked --workspace
 | CLI 外部核对 | 退出码 21、无决策重启仍暂停、核对后继续、调用次数保持一次 | `apps/cli/tests/reconciliation_contract.rs` |
 | 发布门禁 | 任意工作目录、锁定离线检查、失败即停止 | `crates/omega/tests/release_gate.rs` |
 
-快照 JSON 是按已知格式人工构造的固定兼容输入，不是历史已发布版本的真实数据库导出；版本 1/2 是 SQLite 行中的格式版本，不是产品版本。测试验证数据库的 revision/body/version 不变，不声称数据库文件字节完全不变。样本应受评审，禁止为使测试通过而无说明地整体重录。
+快照 JSON 是按已知格式人工构造的固定兼容输入，不是历史已发布版本的真实数据库导出；版本 1/2/3 是 SQLite 行中的格式版本，不是产品版本。测试验证数据库的 revision/body/version 不变，不声称数据库文件字节完全不变。样本应受评审，禁止为使测试通过而无说明地整体重录。
 
 ## 1.0 兼容承诺边界
 
@@ -56,7 +65,7 @@ cargo test --offline --locked --workspace
 - CLI 运行事件保持 JSON Lines；`--json --list-skills` 为一个 JSON 数组。审批票据与核对票据写 stderr，不混入 stdout；它们的 `key` 用于后续决定。
 - 实际 CLI 退出码：成功 `0`，普通失败 `1`，Clap 参数错误 `2`，待审批 `20`，待外部核对 `21`。共享枚举里的 `10/11/30/40` 目前不是完整 CLI 错误映射，不能据此编写调用方分支。
 - 一般错误的 stderr 仍可能是人类可读文本；`--json` 不意味着所有失败都输出统一 JSON 错误 envelope。
-- SQLite 支持版本 1 到当前版本 2；未知版本明确拒绝，不自动降级或修复。恢复要求原配置、Skill 指纹和工作区身份匹配。
+- SQLite 支持快照版本 1 到 3。每个会话首次成功写入时升级，旧程序无法读取 v3。升级前先备份数据库。未知版本会被拒绝。恢复要求原配置、Skill 指纹和工作区身份匹配。
 - 非幂等外部副作用不能保证 exactly-once：结果不明时保留 reconciliation，由操作者核对。已完成回放不得再次调用模型/工具。
 - 仍为单宿主 SQLite；不承诺分布式接管、多实例并发写、跨会话记忆或后台执行服务。
 

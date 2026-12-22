@@ -20,7 +20,7 @@ pub use tokio_util::sync::CancellationToken;
 
 use futures::{FutureExt, StreamExt};
 use omega_core::*;
-use std::{collections::BTreeMap, panic::AssertUnwindSafe, sync::Arc};
+use std::{collections::BTreeMap, panic::AssertUnwindSafe, sync::Arc, time::Duration};
 
 struct Registered {
     spec: ToolSpec,
@@ -30,6 +30,8 @@ struct Registered {
 
 pub struct Builder {
     approval: Option<(String, u64)>,
+    model_timeout: Option<Duration>,
+    tool_timeout: Option<Duration>,
     version: String,
     model: Box<dyn Model>,
     tools: Vec<(ToolSpec, Box<dyn Executor>)>,
@@ -43,6 +45,19 @@ pub struct Builder {
 }
 
 impl Builder {
+    /// Limit each model response, including the entire stream up to `Frame::Done`.
+    /// By default the runtime imposes no deadline.
+    pub fn model_timeout(mut self, limit: Duration) -> Self {
+        self.model_timeout = Some(limit);
+        self
+    }
+    /// Limit each asynchronous tool execution, excluding time awaiting approval.
+    /// A timeout requests cancellation. Non-replay-safe calls require reconciliation.
+    /// By default the runtime imposes no deadline.
+    pub fn tool_timeout(mut self, limit: Duration) -> Self {
+        self.tool_timeout = Some(limit);
+        self
+    }
     pub fn subtask_limits(mut self, concurrency: usize, depth: usize) -> Self {
         self.subtask_limits = (concurrency, depth.min(8));
         self
@@ -132,6 +147,8 @@ impl Runtime {
     pub fn builder(model: impl Model + 'static) -> Builder {
         Builder {
             approval: None,
+            model_timeout: None,
+            tool_timeout: None,
             version: "v1".into(),
             model: Box::new(model),
             tools: vec![],
@@ -180,6 +197,7 @@ impl Runtime {
 
     fn stored_reconciliation(&self, session: &str) -> Result<(Session, Ticket), Error> {
         let snapshot = self.0.config.store.load(session)?;
+        snapshot.recovery_state()?;
         let record = snapshot.runs.last().ok_or(Error::Stale)?;
         if record.config != self.configuration()? {
             return Err(Error::Configuration);
@@ -217,7 +235,8 @@ impl Runtime {
     }
 
     pub fn inspect_reconciliation(&self, session: &str) -> Result<(i64, Ticket), Error> {
-        let handles = self.0.handles.lock().map_err(|_| Error::Storage)?;
+        let mut handles = self.0.handles.lock().map_err(|_| Error::Storage)?;
+        handles.retain(|_, run| run.strong_count() > 0);
         if handles.keys().any(|(key, _)| key == session) {
             return Err(Error::Busy);
         }
@@ -232,7 +251,8 @@ impl Runtime {
         ticket: &Ticket,
         output: Result<serde_json::Value, String>,
     ) -> Result<(), Error> {
-        let handles = self.0.handles.lock().map_err(|_| Error::Storage)?;
+        let mut handles = self.0.handles.lock().map_err(|_| Error::Storage)?;
+        handles.retain(|_, run| run.strong_count() > 0);
         if handles.keys().any(|(key, _)| key == session) {
             return Err(Error::Busy);
         }
@@ -259,19 +279,23 @@ impl Runtime {
                 Some(Event::ToolResult { output: Ok(_), .. })
             ),
         });
-        snapshot.revision += 1;
-        self.0.config.store.commit(session, &snapshot)
+        snapshot.revision = snapshot.revision.checked_add(1).ok_or(Error::Storage)?;
+        self.0.config.store.commit_latest(session, &snapshot)
     }
 
     pub fn start(&self, session: &str, input: &str, command: &str) -> Result<RunHandle, Error> {
         let host = tokio::runtime::Handle::try_current().map_err(|_| Error::NoRuntime)?;
         let mut handles = self.0.handles.lock().map_err(|_| Error::Storage)?;
         let key = (session.to_owned(), command.to_owned());
-        if let Some(handle) = handles.get(&key) {
-            if handle.events()?.first() != Some(&Event::Started(input.into())) {
+        handles.retain(|_, run| run.strong_count() > 0);
+        if let Some(inner) = handles.get(&key).and_then(std::sync::Weak::upgrade) {
+            let handle = RunHandle(inner);
+            if !handle.read(
+                |run| matches!(run.events.first(), Some(Event::Started(text)) if text == input),
+            )? {
                 return Err(Error::CommandConflict);
             }
-            return Ok(handle.clone());
+            return Ok(handle);
         }
         let config = &self.0.config;
         let identity = self.configuration()?;
@@ -293,7 +317,7 @@ impl Runtime {
         )?;
         let mut active = Vec::new();
         self.restore_children(&handle, &mut active)?;
-        handles.insert(key, handle.clone());
+        handles.insert(key, Arc::downgrade(&handle.0));
         if fresh {
             active.push(handle.clone());
         }
@@ -326,11 +350,26 @@ impl Runtime {
 }
 
 struct Driver {
-    children: std::sync::Mutex<BTreeMap<(RunId, String), RunHandle>>,
+    children: std::sync::Mutex<BTreeMap<(RunId, String), std::sync::Weak<RunInner>>>,
     instructions: String,
-    handles: std::sync::Mutex<BTreeMap<(String, String), RunHandle>>,
+    handles: std::sync::Mutex<BTreeMap<(String, String), std::sync::Weak<RunInner>>>,
     config: Builder,
     tools: BTreeMap<String, Registered>,
+}
+
+// Signal any work spawned by the adapter before dropping its future.
+async fn with_timeout<F: Future>(
+    limit: Option<Duration>,
+    cancel: &CancellationToken,
+    work: F,
+) -> Result<F::Output, tokio::time::error::Elapsed> {
+    let Some(limit) = limit else {
+        return Ok(work.await);
+    };
+    tokio::pin!(work);
+    tokio::time::timeout(limit, &mut work)
+        .await
+        .inspect_err(|_| cancel.cancel())
 }
 
 impl Driver {
@@ -344,14 +383,14 @@ impl Driver {
                     if state.pending().is_some() {
                         return Err("unpaired tool calls".into());
                     }
-                    if state.turns() >= run.scope.limits.0 {
+                    if state.turns() >= run.0.scope.limits.0 {
                         return Err("turn limit".into());
                     }
                     Event::Assistant(self.infer(run, &state).await?)
                 }
                 Decision::ExecuteNext => {
                     let call = state.pending().ok_or("no pending call")?;
-                    if state.calls() >= run.scope.limits.1 {
+                    if state.calls() >= run.0.scope.limits.1 {
                         return Err("call limit".into());
                     }
                     let Some(output) = self.execute(run, call, state.history().len()).await? else {
@@ -408,13 +447,30 @@ impl Driver {
             tools: self
                 .tools
                 .values()
-                .filter(|tool| run.scope.tools.contains(&tool.spec.name))
+                .filter(|tool| run.0.scope.tools.contains(&tool.spec.name))
                 .map(|tool| tool.spec.clone())
                 .collect(),
         };
         run.start_model(selection.report)
             .map_err(|error| error.to_string())?;
-        let mut stream = self.config.model.stream(request, run.token());
+        let cancel = run.token();
+        with_timeout(
+            self.config.model_timeout,
+            &cancel,
+            self.response(run, state, request, cancel.clone()),
+        )
+        .await
+        .map_err(|_| "model timeout")?
+    }
+
+    async fn response(
+        &self,
+        run: &RunHandle,
+        state: &State,
+        request: ModelRequest,
+        cancel: CancellationToken,
+    ) -> Result<Reply, String> {
+        let mut stream = self.config.model.stream(request, cancel);
         let mut reply = Reply::default();
         while let Some(frame) = stream.next().await {
             match frame? {
@@ -433,7 +489,7 @@ impl Driver {
                 Frame::Done => return Ok(reply),
             }
             if reply.text.len() > 1_048_576
-                || reply.calls.len() > run.scope.limits.1.saturating_sub(state.calls())
+                || reply.calls.len() > run.0.scope.limits.1.saturating_sub(state.calls())
             {
                 return Err("response budget exceeded".into());
             }
@@ -451,7 +507,7 @@ impl Driver {
         let Some(tool) = self
             .tools
             .get(&call.name)
-            .filter(|_| run.scope.tools.contains(&call.name))
+            .filter(|_| run.0.scope.tools.contains(&call.name))
         else {
             return Ok(Some(Err("unknown tool".into())));
         };
@@ -539,22 +595,25 @@ impl Driver {
                 return Ok(Some(Err("authorization expired or revoked".into())));
             }
             persist(Phase::Executing(ticket.clone()))?;
-            // Once execution starts, a panic can leave an unrecorded external
-            // effect. Keep the original ticket until the host verifies it.
-            let attempt = AssertUnwindSafe(async {
+            let cancel = run.token();
+            let work = async {
                 let action =
                     AuthorizedAction(call.clone(), ticket.key.clone(), ticket.prepared.clone());
-                match tool.executor.execute(action, run.token()).await {
+                match tool.executor.execute(action, cancel.clone()).await {
                     Err(error) if tool.executor.uncertain(&error) => None,
                     result => Some(result),
                 }
-            })
-            .catch_unwind()
-            .await;
-            if let Ok(Some(result)) = attempt {
-                return Ok(Some(result));
+            };
+            let attempt = AssertUnwindSafe(with_timeout(self.config.tool_timeout, &cancel, work))
+                .catch_unwind()
+                .await;
+            match attempt {
+                Ok(Ok(Some(result))) => return Ok(Some(result)),
+                Ok(Err(_)) if ticket.replay_safe => return Ok(Some(Err("tool timeout".into()))),
+                // A panic, uncertain error or timed-out write may have left an
+                // external effect. Keep the same ticket for host verification.
+                _ => persist(Phase::Reconcile(ticket))?,
             }
-            persist(Phase::Reconcile(ticket))?;
         }
     }
 }
