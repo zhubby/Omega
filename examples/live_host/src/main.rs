@@ -24,6 +24,7 @@ impl Model for Counted {
 }
 
 struct Lookup {
+    attempts: Arc<AtomicUsize>,
     log: PathBuf,
     receipt: String,
 }
@@ -35,6 +36,7 @@ impl Executor for Lookup {
         action: AuthorizedAction,
         _cancel: CancellationToken,
     ) -> Result<Value, String> {
+        self.attempts.fetch_add(1, Ordering::SeqCst);
         if action.call().name != "lookup" || action.call().args != json!({"id": 42}) {
             return Err("unexpected lookup".into());
         }
@@ -51,6 +53,7 @@ impl Executor for Lookup {
 fn verify(
     events: &[Event],
     requests: usize,
+    attempts: usize,
     log: &str,
     replay: bool,
     receipt: &str,
@@ -63,6 +66,9 @@ fn verify(
     }).count();
     if !completed || results != 1 || state.calls() != 1 || log != "lookup\n" {
         return Err("live lookup did not complete with exactly one verified tool result".into());
+    }
+    if attempts != usize::from(!replay) {
+        return Err("unexpected tool attempts during live lookup or replay".into());
     }
     if (replay && requests != 0) || (!replay && !(2..=4).contains(&requests)) {
         return Err("unexpected model requests; completed replay must be offline".into());
@@ -90,6 +96,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("live replay configuration changed".into());
     }
     let requests = Arc::new(AtomicUsize::new(0));
+    let attempts = Arc::new(AtomicUsize::new(0));
     let runtime = Runtime::builder(Counted {
         model: RigModel::new(selected, endpoint, model, "local"),
         requests: requests.clone(),
@@ -99,7 +106,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .limits(4, 2)
     .tool(
         ToolSpec::new("lookup", json!({"type":"object","properties":{"id":{"type":"integer"}},"required":["id"],"additionalProperties":false})),
-        Lookup { log: directory.join("calls.txt"), receipt: receipt.clone() },
+        Lookup { attempts: attempts.clone(), log: directory.join("calls.txt"), receipt: receipt.clone() },
     )
     .policy(|call: &Call| call.name == "lookup" && call.args == json!({"id": 42}))
     .build()?;
@@ -117,6 +124,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     verify(
         &run.events()?,
         requests,
+        attempts.load(Ordering::SeqCst),
         &std::fs::read_to_string(directory.join("calls.txt"))?,
         replay,
         receipt,
@@ -160,19 +168,56 @@ mod tests {
 
     #[test]
     fn verification_requires_actual_tool_result_and_completed_semantic_output() {
-        assert!(verify(&completed(), 2, "lookup\n", false, "receipt-42").is_ok());
+        assert!(verify(&completed(), 2, 1, "lookup\n", false, "receipt-42").is_ok());
         let mut events = completed();
         events.retain(|event| !matches!(event, Event::ToolResult { .. }));
-        assert!(verify(&events, 2, "lookup\n", false, "receipt-42").is_err());
-        assert!(verify(&completed(), 2, "", false, "receipt-42").is_err());
-        assert!(verify(&completed(), 2, "lookup\nlookup\n", false, "receipt-42").is_err());
-        assert!(verify(&completed(), 2, "lookup\n", false, "another-token").is_err());
+        assert!(verify(&events, 2, 1, "lookup\n", false, "receipt-42").is_err());
+        assert!(verify(&completed(), 2, 1, "", false, "receipt-42").is_err());
+        assert!(verify(&completed(), 2, 1, "lookup\nlookup\n", false, "receipt-42").is_err());
+        assert!(verify(&completed(), 2, 1, "lookup\n", false, "another-token").is_err());
+    }
+
+    #[tokio::test]
+    async fn verification_counts_attempts_even_when_the_log_refuses_a_second_write() {
+        let directory = tempfile::tempdir().unwrap();
+        let log = directory.path().join("calls.txt");
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let request = |id: &str| {
+            Frame::Call(Call {
+                id: id.into(),
+                name: "lookup".into(),
+                args: json!({"id": 42}),
+            })
+        };
+        let runtime = Runtime::builder(ScriptedModel::new([
+            vec![request("first"), request("duplicate"), Frame::Done],
+            vec![Frame::Done],
+        ]))
+        .tool(
+            ToolSpec::new("lookup", json!({"type": "object"})),
+            Lookup {
+                attempts: attempts.clone(),
+                log: log.clone(),
+                receipt: "receipt-42".into(),
+            },
+        )
+        .policy(|_: &Call| true)
+        .build()
+        .unwrap();
+        let run = runtime.start("session", "query", "cmd").unwrap();
+        run.wait().await.unwrap();
+        let count = attempts.load(Ordering::SeqCst);
+        let log = std::fs::read_to_string(log).unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(log, "lookup\n");
+        assert!(verify(&completed(), 2, count, &log, false, "receipt-42").is_err());
+        assert!(verify(&completed(), 0, 1, &log, true, "receipt-42").is_err());
     }
 
     #[test]
     fn completed_replay_must_not_contact_the_model() {
-        assert!(verify(&completed(), 0, "lookup\n", true, "receipt-42").is_ok());
-        assert!(verify(&completed(), 1, "lookup\n", true, "receipt-42").is_err());
-        assert!(verify(&completed(), 0, "lookup\n", false, "receipt-42").is_err());
+        assert!(verify(&completed(), 0, 0, "lookup\n", true, "receipt-42").is_ok());
+        assert!(verify(&completed(), 1, 0, "lookup\n", true, "receipt-42").is_err());
+        assert!(verify(&completed(), 0, 1, "lookup\n", false, "receipt-42").is_err());
     }
 }

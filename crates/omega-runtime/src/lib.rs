@@ -377,6 +377,9 @@ impl Driver {
     }
 
     async fn infer(&self, run: &RunHandle, state: &State) -> Result<Reply, String> {
+        let Some(Event::Started(query)) = state.history().first() else {
+            return Err("missing user input".into());
+        };
         let projected;
         let state = if self.instructions.is_empty() {
             state
@@ -392,7 +395,7 @@ impl Driver {
         let mut selection = self
             .config
             .context
-            .build_with_report(&run.previous(), state)?;
+            .build_with_query(&run.previous(), state, query)?;
         selection.report.skills = self
             .config
             .skills
@@ -506,11 +509,16 @@ impl Driver {
                     continue;
                 }
                 Phase::Decided(_, false) => return Ok(Some(Err("rejected".into()))),
-                Phase::Decided(ticket, true) => ticket,
+                Phase::Decided(mut ticket, true) => {
+                    // An approval can outlive the executor that prepared it.
+                    ticket.replay_safe &= tool.executor.replay_safe();
+                    ticket
+                }
                 Phase::Executing(ticket)
-                    if tool.executor.replay_safe()
+                    if ticket.replay_safe
+                        && tool.executor.replay_safe()
                         && self.config.policy.allow(call)
-                        && now() < ticket.expires =>
+                        && !ticket.is_expired() =>
                 {
                     ticket
                 }
@@ -525,27 +533,28 @@ impl Driver {
             };
             if ticket.call != *call
                 || ticket.binding != tool.spec.binding
-                || now() >= ticket.expires
+                || ticket.is_expired()
                 || !self.config.policy.allow(call)
             {
                 return Ok(Some(Err("authorization expired or revoked".into())));
             }
             persist(Phase::Executing(ticket.clone()))?;
-            let result = tool
-                .executor
-                .execute(
-                    AuthorizedAction(call.clone(), ticket.key.clone(), ticket.prepared.clone()),
-                    run.token(),
-                )
-                .await;
-            if result
-                .as_ref()
-                .is_err_and(|error| tool.executor.uncertain(error))
-            {
-                persist(Phase::Reconcile(ticket))?;
-                continue;
+            // Once execution starts, a panic can leave an unrecorded external
+            // effect. Keep the original ticket until the host verifies it.
+            let attempt = AssertUnwindSafe(async {
+                let action =
+                    AuthorizedAction(call.clone(), ticket.key.clone(), ticket.prepared.clone());
+                match tool.executor.execute(action, run.token()).await {
+                    Err(error) if tool.executor.uncertain(&error) => None,
+                    result => Some(result),
+                }
+            })
+            .catch_unwind()
+            .await;
+            if let Ok(Some(result)) = attempt {
+                return Ok(Some(result));
             }
-            return Ok(Some(result));
+            persist(Phase::Reconcile(ticket))?;
         }
     }
 }

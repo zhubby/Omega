@@ -14,12 +14,24 @@ from rc_support import collect_artifacts, export_source, run_stage, save_report
 import rc_check
 
 
+CARGO_OVERRIDES = {
+    'RUSTC_WRAPPER': '/wrong/wrapper',
+    'RUSTC_WORKSPACE_WRAPPER': '/wrong/workspace-wrapper',
+    'CARGO_BUILD_RUSTC_WRAPPER': '/wrong/build-wrapper',
+    'CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER': '/wrong/build-workspace-wrapper',
+    'CARGO_BUILD_TARGET': 'wrong-target',
+    'CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER': '/wrong/linux-runner',
+    'CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER': '/wrong/darwin-runner',
+}
+
+
 class ExportTests(unittest.TestCase):
     def test_manifest_covers_project_sources_and_fixtures(self):
         root = Path(__file__).resolve().parents[2]
         listed = set((root / 'scripts/rc-source-files.txt').read_text().splitlines())
         suffixes = {'.rs', '.toml', '.lock', '.md', '.py', '.sh', '.json', '.txt'}
-        required = {'Cargo.toml', 'Cargo.lock', 'README.md', 'CHANGELOG.md', '.gitignore'}
+        required = {'Cargo.toml', 'Cargo.lock', 'README.md', 'CHANGELOG.md', '.gitignore',
+                    'assets/omega-256.png'}
         for directory in ['apps', 'crates', 'examples', 'scripts', 'docs']:
             for path in (root / directory).rglob('*'):
                 relative = path.relative_to(root)
@@ -157,6 +169,26 @@ class ArtifactTests(unittest.TestCase):
 
 
 class DriverTests(unittest.TestCase):
+    def test_standalone_gate_removes_wrappers_and_target_runners(self):
+        script = Path(__file__).resolve().parents[1] / 'release-check.sh'
+        with tempfile.TemporaryDirectory() as folder:
+            cargo = Path(folder) / 'cargo'
+            cargo.write_text(
+                '#!/usr/bin/env python3\n'
+                'import os, sys\n'
+                f'leaked = set(os.environ) & {set(CARGO_OVERRIDES)!r}\n'
+                'with open(os.environ["LOG"], "a") as log:\n'
+                '    print(sys.argv[1], *sorted(leaked), file=log)\n'
+            )
+            cargo.chmod(0o755)
+            log = Path(folder) / 'commands'
+            environment = dict(os.environ, **CARGO_OVERRIDES, LOG=str(log),
+                               PATH=folder + os.pathsep + os.environ['PATH'])
+            result = subprocess.run(['sh', str(script)], cwd=folder, env=environment,
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(log.read_text().splitlines(), ['fmt', 'clippy', 'test'])
+
     def test_interruption_keeps_later_stages_unverified(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / 'run'
@@ -177,6 +209,7 @@ class DriverTests(unittest.TestCase):
 
             def fake_stage(name, command, cwd, environment, timeout, log):
                 calls[name] = (command, cwd, environment)
+                self.assertFalse(CARGO_OVERRIDES.keys() & environment.keys())
                 self.assertEqual(environment['CARGO_TARGET_DIR'], str(output / 'build'))
                 self.assertEqual(environment['CARGO_NET_OFFLINE'], 'true')
                 contents = 'fixture tool version\n'
@@ -197,6 +230,7 @@ class DriverTests(unittest.TestCase):
                 return {'status': 'passed', 'exit_code': 0, 'log': str(log)}
 
             with patch.object(sys, 'argv', ['rc_check.py', '--output', str(output)]), \
+                    patch.dict(os.environ, CARGO_OVERRIDES), \
                     patch('rc_check.run_stage', side_effect=fake_stage), \
                     patch('rc_check.shutil.which', return_value='/mock/tool'), \
                     patch('rc_check.signal.signal'):

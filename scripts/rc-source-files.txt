@@ -3,6 +3,7 @@ CHANGELOG.md
 Cargo.lock
 Cargo.toml
 README.md
+assets/omega-256.png
 apps/acp/Cargo.toml
 apps/acp/src/main.rs
 apps/acp/src/recovery.rs

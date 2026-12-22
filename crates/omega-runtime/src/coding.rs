@@ -274,6 +274,10 @@ impl RestrictedWorkspace {
             .root
             .open_dir(parent)
             .map_err(|error| error.to_string())?;
+        // cap-std can use O_PATH for directories on Linux. Open a syncable
+        // descriptor through the same directory before publishing any changes.
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        let sync_dir = directory.open(".").map_err(|error| error.to_string())?;
         let old = snapshot["oldText"].as_str();
         let new = snapshot["newText"]
             .as_str()
@@ -361,8 +365,9 @@ impl RestrictedWorkspace {
                 .remove_file(&staging)
                 .map_err(|error| format!("{UNCERTAIN}{error}"))?;
         }
-        directory
-            .into_std_file()
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        let sync_dir = directory.into_std_file();
+        sync_dir
             .sync_all()
             .map_err(|error| format!("{UNCERTAIN}{error}"))?;
         Ok(json!({"path":path,"bytes":new.len()}))

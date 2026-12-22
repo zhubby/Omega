@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from dist_support import create_packages, load_policy, unpack_bundle, validate_rc
 from rc_check import STAGES
 from rc_support import fingerprint
+from test_rc_check import CARGO_OVERRIDES
 import dist_check
 
 
@@ -345,7 +346,7 @@ class DriverTests(FixtureCase):
 
         code, output, report = self.run_driver(operation, {
             'OMEGA_TEST_CLI_BIN': '/wrong/old/binary', 'OMEGA_API_KEY': 'not-for-tests',
-            'RUSTC_WRAPPER': '/wrong/wrapper', 'CARGO_BUILD_TARGET': 'wrong-target',
+            **CARGO_OVERRIDES,
         })
         self.assertEqual(code, 0)
         self.assertEqual(report['status'], 'passed')
@@ -360,8 +361,7 @@ class DriverTests(FixtureCase):
             self.assertEqual(environment['CARGO_TARGET_DIR'], str(output / 'build'))
             self.assertEqual(cwd, output / 'work')
             self.assertNotIn('OMEGA_API_KEY', environment)
-            self.assertNotIn('RUSTC_WRAPPER', environment)
-            self.assertNotIn('CARGO_BUILD_TARGET', environment)
+            self.assertFalse(CARGO_OVERRIDES.keys() & environment.keys())
             if name not in ['cli', 'acp']:
                 self.assertNotIn('OMEGA_TEST_CLI_BIN', environment)
         self.assertIn(str(output / 'unpacked/source/source/scripts/release-check.sh'),

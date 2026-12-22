@@ -8,9 +8,34 @@ import subprocess
 import time
 
 
+def cargo_overrides(environment):
+    # Keep runner selection out of acceptance. A runner can return success
+    # without ever starting the compiled test binary.
+    for key in environment:
+        if key in {'RUSTC_WRAPPER', 'RUSTC_WORKSPACE_WRAPPER', 'CARGO_BUILD_TARGET',
+                   'CARGO_BUILD_RUSTC_WRAPPER', 'CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER'} or (
+                key.startswith('CARGO_TARGET_') and key.endswith('_RUNNER')):
+            yield key
+
+
+def build_environment(target):
+    environment = {key: value for key, value in os.environ.items() if not key.startswith('OMEGA_')}
+    for key in list(cargo_overrides(environment)):
+        del environment[key]
+    environment.update(CARGO_TARGET_DIR=str(target), CARGO_NET_OFFLINE='true',
+                       CARGO_INCREMENTAL='0', PYTHONDONTWRITEBYTECODE='1')
+    return environment
+
+
 def fingerprint(path):
     contents = Path(path).read_bytes()
     return {'bytes': len(contents), 'sha256': hashlib.sha256(contents).hexdigest()}
+
+
+def allowed_source_file(relative):
+    return relative.as_posix() in {'.gitignore', 'assets/omega-256.png'} or relative.suffix in {
+        '.rs', '.toml', '.lock', '.md', '.py', '.sh', '.json', '.txt',
+    }
 
 
 def export_source(root, manifest, destination):
@@ -29,7 +54,7 @@ def export_source(root, manifest, destination):
                or (part.startswith('.') and name != '.gitignore')
                for part in relative.parts):
             raise ValueError(f'Excluded source path: {name}')
-        if relative.suffix not in {'.rs', '.toml', '.lock', '.md', '.py', '.sh', '.json', '.txt'} and name != '.gitignore':
+        if not allowed_source_file(relative):
             raise ValueError(f'Unexpected source file type: {name}')
         source = root
         for part in relative.parts:

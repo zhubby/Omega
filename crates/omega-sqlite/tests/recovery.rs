@@ -327,3 +327,153 @@ async fn completed_command_reopens_without_model() {
         assert_eq!(events.last(), Some(&RuntimeEvent::RunCompleted));
     }
 }
+
+enum AfterWrite {
+    Interrupt,
+    Panic,
+    PanicDuringClassification,
+    Return,
+}
+
+struct RestartWriter {
+    path: PathBuf,
+    replay_safe: bool,
+    after: AfterWrite,
+}
+
+#[async_trait]
+impl Executor for RestartWriter {
+    fn replay_safe(&self) -> bool {
+        self.replay_safe
+    }
+
+    fn uncertain(&self, _error: &str) -> bool {
+        if matches!(self.after, AfterWrite::PanicDuringClassification) {
+            panic!("panic classifying write failure")
+        }
+        false
+    }
+
+    async fn execute(
+        &self,
+        action: AuthorizedAction,
+        cancel: CancellationToken,
+    ) -> Result<Value, String> {
+        let result = WriteOnce(self.path.clone()).execute(action, cancel).await?;
+        match self.after {
+            AfterWrite::Interrupt => std::future::pending().await,
+            AfterWrite::Panic => panic!("panic after external write"),
+            AfterWrite::PanicDuringClassification => Err("write result unknown".into()),
+            AfterWrite::Return => Ok(result),
+        }
+    }
+}
+
+fn restart_write(saved_safe: bool, current_safe: bool, after: AfterWrite) {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("effects");
+    let host = || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+    };
+    let open = |script, replay_safe, after| {
+        let store = Arc::new(SqliteStore::open(dir.path().join("db")).unwrap());
+        let runtime = Runtime::builder(ScriptedModel::new([script]))
+            .store(store.clone())
+            .policy(|_: &Call| true)
+            .tool(
+                ToolSpec::new("write", json!({})),
+                RestartWriter {
+                    path: log.clone(),
+                    replay_safe,
+                    after,
+                },
+            )
+            .build()
+            .unwrap();
+        (runtime, store)
+    };
+    let panics = matches!(
+        after,
+        AfterWrite::Panic | AfterWrite::PanicDuringClassification
+    );
+    let ticket = host().block_on(async {
+        let (runtime, store) = open(request(), saved_safe, after);
+        let run = runtime.start("s", "q", "cmd").unwrap();
+        let mut progress = run.subscribe();
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            loop {
+                match run.phase().unwrap() {
+                    Phase::Executing(ticket) if !panics => break ticket,
+                    Phase::Reconcile(ticket) if panics => {
+                        assert_eq!(
+                            store.load("s").unwrap().recovery_state().unwrap(),
+                            RecoveryState::NeedsReconciliation
+                        );
+                        assert_eq!(run.try_cancel(), Err(Error::ReconciliationRequired));
+                        assert!(matches!(
+                            runtime.start("s", "next", "next"),
+                            Err(Error::Busy)
+                        ));
+                        break ticket;
+                    }
+                    _ => assert!(!matches!(
+                        run.events().unwrap().last(),
+                        Some(Event::Ended(_))
+                    )),
+                }
+                progress.changed().await.unwrap();
+            }
+        })
+        .await
+        .unwrap()
+    });
+    let effect = format!("{}\n", ticket.key);
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), effect);
+    let retry = saved_safe && current_safe && !panics;
+    host().block_on(async {
+        let (runtime, _) = open(
+            vec![Frame::Text("done".into()), Frame::Done],
+            current_safe,
+            AfterWrite::Return,
+        );
+        let run = runtime.start("s", "q", "cmd").unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            if !retry {
+                let mut progress = run.subscribe();
+                while !matches!(run.phase().unwrap(), Phase::Reconcile(_)) {
+                    assert!(!matches!(
+                        run.events().unwrap().last(),
+                        Some(Event::Ended(_))
+                    ));
+                    progress.changed().await.unwrap();
+                }
+                assert_eq!(run.phase().unwrap(), Phase::Reconcile(ticket.clone()));
+                run.reconcile(&ticket.key, "host", Ok(json!("verified")))
+                    .unwrap();
+            }
+            assert_eq!(run.wait().await.unwrap(), Outcome::Completed("done".into()));
+        })
+        .await
+        .unwrap();
+    });
+    assert_eq!(
+        std::fs::read_to_string(&log).unwrap(),
+        effect.repeat(if retry { 2 } else { 1 })
+    );
+}
+
+#[test]
+fn restart_requires_both_replay_safety_declarations_and_reuses_the_key() {
+    for (saved, current) in [(false, true), (true, false), (true, true)] {
+        restart_write(saved, current, AfterWrite::Interrupt);
+    }
+}
+
+#[test]
+fn executor_panic_preserves_reconciliation_across_restart() {
+    restart_write(false, false, AfterWrite::Panic);
+    restart_write(true, true, AfterWrite::PanicDuringClassification);
+}

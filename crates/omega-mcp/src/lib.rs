@@ -30,8 +30,21 @@ impl Mcp {
         {
             return Err("invalid namespace".into());
         }
+        let cwd = std::env::current_dir()
+            .and_then(std::fs::canonicalize)
+            .map_err(|error| error.to_string())?;
+        let mut binding = Sha256::new();
+        binding.update(cwd.as_os_str().as_encoded_bytes());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let metadata = cwd.metadata().map_err(|error| error.to_string())?;
+            binding.update(metadata.dev().to_le_bytes());
+            binding.update(metadata.ino().to_le_bytes());
+        }
         let mut command = Command::new(program);
         command
+            .current_dir(&cwd)
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .args(args)
@@ -55,9 +68,9 @@ impl Mcp {
                 return Err("duplicate or empty MCP name".into());
             }
             let mut spec = ToolSpec::new(name, Value::Object((*tool.input_schema).clone()));
-            let binding =
+            let definition =
                 serde_json::to_vec(&(program, args, &tool)).map_err(|error| error.to_string())?;
-            spec.binding = hex::encode(Sha256::digest(binding));
+            spec.binding = hex::encode(binding.clone().chain_update(definition).finalize());
             tools.push((spec, tool));
         }
         Ok(Self { client, tools })

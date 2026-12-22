@@ -16,6 +16,7 @@ def calls_in(events):
 def verify_waiting(events, ticket, tool):
     calls = calls_in(events)
     if (len(calls) != 1 or calls[0].get('name') != tool or calls[0].get('args') != {}
+            or not isinstance(calls[0].get('id'), str) or not calls[0]['id'].strip()
             or ticket.get('call') != calls[0] or ticket.get('principal') != 'local'
             or not isinstance(ticket.get('key'), str) or not ticket['key']
             or any('ToolResult' in event or 'Ended' in event for event in events)):
@@ -77,19 +78,22 @@ def accept_cli(binary, source, endpoint, model, protocol, work, timeout):
             events = [json.loads(line) for line in result.stdout.splitlines()]
             return result, events
 
-        waiting, events = invoke('pending')
+        waiting, pending_events = invoke('pending')
         if waiting.returncode != 20:
             raise ValueError(f'{scenario}: CLI must request approval, got exit {waiting.returncode}')
-        key = verify_waiting(events, json.loads(waiting.stderr), tool)
+        key = verify_waiting(pending_events, json.loads(waiting.stderr), tool)
         if any((directory / name).exists() for name in ['note.txt', 'calls.txt']):
             raise ValueError('Tool side effect occurred before approval')
         allow = scenario != 'deny'
         completed, events = invoke('decision', ['--approve' if allow else '--reject', key])
         if completed.returncode != 0:
             raise ValueError(f'{scenario}: CLI decision did not complete, got exit {completed.returncode}')
+        if events[:len(pending_events)] != pending_events:
+            raise ValueError('CLI decision changed the pending approval history')
         verify_completed(events, tool, receipt, allow)
+        expected_calls = 'lookup\n' if mode == 'lookup' else 'write_note\n'
         if allow:
-            if (directory / 'calls.txt').read_text() != ('lookup\n' if mode == 'lookup' else 'write_note\n'):
+            if (directory / 'calls.txt').read_text() != expected_calls:
                 raise ValueError('Unexpected CLI tool execution count')
         elif (directory / 'calls.txt').exists():
             raise ValueError('Rejected CLI action executed a tool')
@@ -103,8 +107,8 @@ def accept_cli(binary, source, endpoint, model, protocol, work, timeout):
         if replay.returncode != 0 or replay.stdout != completed.stdout:
             raise ValueError('Completed CLI replay changed its event history')
         verify_completed(replay_events, tool, receipt, allow)
-        if allow and (directory / 'calls.txt').read_text().count('\n') != 1:
-            raise ValueError('CLI replay duplicated a tool side effect')
+        if allow and (directory / 'calls.txt').read_text() != expected_calls:
+            raise ValueError('CLI replay changed the tool call log')
         if not allow and (directory / 'calls.txt').exists():
             raise ValueError('CLI replay executed a rejected tool')
         if (scenario == 'allow' and note.read_text() != receipt + '\n') or (scenario != 'allow' and note.exists()):

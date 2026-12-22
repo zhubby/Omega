@@ -14,6 +14,7 @@ from dist_check import STAGES as DIST_STAGES
 from dist_support import create_packages, load_policy, validate_rc
 from rc_support import fingerprint
 from test_dist_check import POLICY, fixture, write_json
+from test_rc_check import CARGO_OVERRIDES
 from live_support import acp_template, live_environment, local_endpoint, unpack_distribution, validate_acp_evidence
 from live_cli import verify_completed, verify_waiting
 import live_cli
@@ -33,12 +34,11 @@ class EndpointTests(unittest.TestCase):
                 local_endpoint(address)
 
     def test_proxy_tokens_and_compiler_overrides_do_not_leak_into_children(self):
-        with patch.dict(os.environ, {'OMEGA_API_KEY': 'secret', 'https_proxy': 'private',
-                                    'ALL_PROXY': 'private', 'RUSTC_WRAPPER': 'private',
-                                    'CARGO_BUILD_TARGET': 'other'}, clear=True):
+        overrides = {'OMEGA_API_KEY': 'secret', 'https_proxy': 'private',
+                     'ALL_PROXY': 'private', **CARGO_OVERRIDES}
+        with patch.dict(os.environ, overrides, clear=True):
             environment = live_environment(Path('/tmp/fresh-target'))
-        for key in ['OMEGA_API_KEY', 'https_proxy', 'ALL_PROXY', 'RUSTC_WRAPPER', 'CARGO_BUILD_TARGET']:
-            self.assertNotIn(key, environment)
+        self.assertFalse(overrides.keys() & environment.keys())
         self.assertEqual(environment['CARGO_NET_OFFLINE'], 'true')
         self.assertEqual(environment['CARGO_TARGET_DIR'], '/tmp/fresh-target')
         self.assertIn('127.0.0.1', environment['NO_PROXY'])
@@ -226,29 +226,52 @@ class McpToolTests(unittest.TestCase):
             self.assertFalse(replies[-2]['result'].get('isError', False))
             self.assertTrue(replies[-1]['result']['isError'])
             self.assertEqual((root / 'note.txt').read_text(), 'synthetic-receipt\n')
-            self.assertEqual((root / 'calls.txt').read_text(), 'write_note\n')
+            self.assertEqual((root / 'calls.txt').read_text(), 'write_note\n' * 2)
+            replay = self.invoke(root, 'write', [('write_note', {})])
+            self.assertTrue(replay[-1]['result']['isError'])
+            self.assertEqual((root / 'calls.txt').read_text(), 'write_note\n' * 3)
+            self.assertEqual((root / 'note.txt').read_text(), 'synthetic-receipt\n')
 
     def test_unknown_tool_arguments_and_symlink_never_write_outside(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / 'work'
             root.mkdir()
             outside = Path(temporary) / 'outside'
-            (root / 'note.txt').symlink_to(outside)
-            replies = self.invoke(root, 'write', [('lookup', {}), ('write_note', {'path': '../outside'}),
-                                                  ('write_note', {})])
-            self.assertTrue(all(reply['result']['isError'] for reply in replies[2:]))
-            self.assertFalse(outside.exists())
-            self.assertFalse((root / 'calls.txt').exists())
+            for name, arguments in [('lookup', {}), ('write_note', {'path': '../outside'})]:
+                reply = self.invoke(root, 'write', [(name, arguments)])[-1]
+                self.assertTrue(reply['result']['isError'])
+                self.assertFalse((root / 'note.txt').exists())
+                self.assertFalse(outside.exists())
+                (root / 'calls.txt').unlink()
+            for filename in ['calls.txt', 'note.txt']:
+                link = root / filename
+                link.symlink_to(outside)
+                reply = self.invoke(root, 'write', [('write_note', {})])[-1]
+                self.assertTrue(reply['result']['isError'])
+                self.assertFalse(outside.exists())
+                link.unlink()
+
+    def test_existing_log_cannot_append_to_another_file_via_hard_link(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / 'work'
+            root.mkdir()
+            outside = Path(temporary) / 'outside'
+            outside.write_text('untouched')
+            (root / 'calls.txt').hardlink_to(outside)
+            reply = self.invoke(root, 'write', [('write_note', {})])[-1]
+            self.assertTrue(reply['result']['isError'])
+            self.assertEqual(outside.read_text(), 'untouched')
+            self.assertFalse((root / 'note.txt').exists())
 
 
 class CliTranscriptTests(unittest.TestCase):
-    def events(self, allow=True):
+    def events(self, allow=True, receipt='receipt-42'):
         return [
             {'Started': 'query'},
             {'Assistant': {'text': '', 'calls': [{'id': 'call-1', 'name': 'remote__write_note', 'args': {}}]}},
-            {'ToolResult': {'id': 'call-1', 'output': {'Ok': {'tracking': 'receipt-42'}} if allow else {'Err': 'rejected'}}},
-            {'Assistant': {'text': 'receipt-42' if allow else 'Denied', 'calls': []}},
-            {'Ended': {'Completed': 'receipt-42' if allow else 'Denied'}},
+            {'ToolResult': {'id': 'call-1', 'output': {'Ok': {'tracking': receipt}} if allow else {'Err': 'rejected'}}},
+            {'Assistant': {'text': receipt if allow else 'Denied', 'calls': []}},
+            {'Ended': {'Completed': receipt if allow else 'Denied'}},
         ]
 
     def test_approval_ticket_must_match_the_observed_call(self):
@@ -285,6 +308,33 @@ class CliTranscriptTests(unittest.TestCase):
             events[2]['ToolResult']['output']['Err'] = message
             with self.subTest(message=message), self.assertRaises(ValueError):
                 verify_completed(events, 'remote__write_note', 'receipt-42', False)
+
+    def test_decision_and_replay_must_preserve_pending_call_and_attempt_count(self):
+        for change, error in [('id', 'pending approval history'), ('input', 'pending approval history'),
+                              ('duplicate', 'tool call log')]:
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as temporary:
+                def invoke(command, cwd, **kwargs):
+                    events = self.events(receipt='OMEGA-42')
+                    call = events[1]['Assistant']['calls'][0]
+                    call['name'] = 'remote__lookup'
+                    log = cwd / 'calls.txt'
+                    if '--approve' not in command and not log.exists():
+                        ticket = {'principal': 'local', 'key': 'ticket', 'call': call}
+                        return subprocess.CompletedProcess(command, 20, '\n'.join(map(json.dumps, events[:2])),
+                                                           json.dumps(ticket))
+                    if change == 'id':
+                        call['id'] = events[2]['ToolResult']['id'] = 'replacement'
+                    elif change == 'input':
+                        events[0]['Started'] = 'different query'
+                    with log.open('a') as stream:
+                        stream.write('lookup\n')
+                    return subprocess.CompletedProcess(command, 0, '\n'.join(map(json.dumps, events)), '')
+
+                with patch('live_cli.subprocess.run', side_effect=invoke), \
+                        patch('live_cli.secrets.token_hex', return_value='42'), \
+                        self.assertRaisesRegex(ValueError, error):
+                    live_cli.accept_cli(Path('/test-cli'), Path('/source'), 'http://localhost:1',
+                                        'test-model', 'chat', Path(temporary) / 'work', 1)
 
     def test_inner_cli_timeout_preserves_partial_output_and_124_classification(self):
         with tempfile.TemporaryDirectory() as temporary:

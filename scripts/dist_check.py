@@ -10,7 +10,7 @@ import tempfile
 
 from dist_support import create_packages, load_policy, unpack_bundle, validate_rc, validate_tools
 from rc_check import CheckFailure, positive_timeout
-from rc_support import collect_artifacts, run_stage, save_report
+from rc_support import build_environment, collect_artifacts, run_stage, save_report
 
 
 STAGES = [
@@ -55,11 +55,7 @@ def main():
         ],
     }
     save_report(report_path, report)
-    environment = {key: value for key, value in os.environ.items() if not key.startswith('OMEGA_')}
-    for key in ['RUSTC_WRAPPER', 'RUSTC_WORKSPACE_WRAPPER', 'CARGO_BUILD_TARGET']:
-        environment.pop(key, None)
-    environment.update(CARGO_TARGET_DIR=str(target), CARGO_NET_OFFLINE='true',
-                       CARGO_INCREMENTAL='0', PYTHONDONTWRITEBYTECODE='1')
+    environment = build_environment(target)
     current = 'preflight'
 
     def action(name, operation):

@@ -207,24 +207,16 @@ impl Agent {
             .iter()
             .flat_map(|record| record.events.iter())
             .collect::<Vec<_>>();
-        if all_events.is_empty() {
-            let cursor = params["cursor"].as_u64().unwrap_or(0);
-            let limit = params["limit"].as_u64().unwrap_or(64);
-            if cursor != 0 || limit == 0 || limit > 128 {
-                return Err(INVALID);
-            }
-            return Ok(json!({"events": [], "nextCursor": 0, "hasMore": false}));
+        let parameter = |key: &str, default: usize| match params.get(key) {
+            Some(value) => usize::try_from(value.as_u64().ok_or(INVALID)?).map_err(|_| INVALID),
+            None => Ok(default),
         };
-        let cursor = params["cursor"].as_u64().unwrap_or(0);
-        let limit = params["limit"].as_u64().unwrap_or(64);
-        if limit == 0 || limit > 128 || cursor > usize::MAX as u64 {
+        let cursor = parameter("cursor", 0)?;
+        let limit = parameter("limit", 64)?;
+        if !(1..=128).contains(&limit) || cursor > all_events.len() {
             return Err(INVALID);
         }
-        let cursor = cursor as usize;
-        if cursor > all_events.len() {
-            return Err(INVALID);
-        }
-        let end = cursor.saturating_add(limit as usize).min(all_events.len());
+        let end = cursor.saturating_add(limit).min(all_events.len());
         let events = all_events[cursor..end]
             .iter()
             .map(|event| serde_json::to_value(event).map_err(|_| STORAGE))

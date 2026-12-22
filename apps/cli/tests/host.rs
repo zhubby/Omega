@@ -96,3 +96,94 @@ fn approval(with_skill: bool) {
     assert_eq!(invoke(&[]).stdout, result.stdout);
     assert_eq!(std::fs::read_to_string(log).unwrap(), "order\n");
 }
+
+fn order(
+    cwd: &std::path::Path,
+    db: &std::path::Path,
+    id: &str,
+    extra: &[&str],
+) -> std::process::Output {
+    Command::new(support::binary())
+        .current_dir(cwd)
+        .arg("--db")
+        .arg(db)
+        .args([
+            "--id",
+            id,
+            "--demo",
+            "--mcp",
+            "python3",
+            "--arg",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../crates/omega-mcp/tests/fixture.py"
+            ),
+            "--arg",
+            "ok",
+            "--arg",
+            "tool-calls",
+            "order",
+        ])
+        .args(extra)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn approval_is_bound_to_the_mcp_working_directory() {
+    let first = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let db = first.path().join("runs.db");
+    let waiting = order(first.path(), &db, "order", &[]);
+    assert_eq!(waiting.status.code(), Some(20));
+    let ticket: omega::Ticket = serde_json::from_slice(&waiting.stderr).unwrap();
+    let decision = ["--approve", &ticket.key];
+    let moved = order(other.path(), &db, "order", &decision);
+    assert!(!moved.status.success());
+    assert!(String::from_utf8_lossy(&moved.stderr).contains("Configuration"));
+    assert!(!other.path().join("tool-calls").exists());
+    assert!(!first.path().join("tool-calls").exists());
+    assert!(
+        order(first.path(), &db, "order", &decision)
+            .status
+            .success()
+    );
+    assert_eq!(
+        std::fs::read_to_string(first.path().join("tool-calls")).unwrap(),
+        "order\n"
+    );
+}
+
+#[test]
+fn expired_approval_resumes_without_executing_or_blocking_the_session() {
+    use omega::{Phase, RunStore};
+    use omega_sqlite::SqliteStore;
+
+    for flag in [None, Some("--approve"), Some("--reject")] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("runs.db");
+        let waiting = order(dir.path(), &db, "first", &[]);
+        assert_eq!(waiting.status.code(), Some(20));
+        let key = {
+            let store = SqliteStore::open_existing(&db).unwrap();
+            let mut saved = store.load("local").unwrap();
+            let Phase::Waiting(ticket) = &mut saved.runs[0].phase else {
+                panic!("expected approval");
+            };
+            ticket.expires = 0;
+            let key = ticket.key.clone();
+            saved.revision += 1;
+            store.commit("local", &saved).unwrap();
+            key
+        };
+        let extra = flag
+            .map(|name| vec![name, key.as_str()])
+            .unwrap_or_default();
+        let expired = order(dir.path(), &db, "first", &extra);
+        assert!(expired.status.success(), "{expired:?}");
+        assert!(String::from_utf8_lossy(&expired.stdout).contains("approval expired"));
+        assert_eq!(order(dir.path(), &db, "first", &[]).stdout, expired.stdout);
+        assert_eq!(order(dir.path(), &db, "next", &[]).status.code(), Some(20));
+        assert!(!dir.path().join("tool-calls").exists());
+    }
+}

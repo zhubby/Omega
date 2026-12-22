@@ -259,8 +259,12 @@ async fn reservations_are_not_reclaimed_or_double_charged() {
     let child = runtime
         .start_child(&parent, Subtask::new("a", "hold", 2, 2))
         .unwrap();
+    let report = parent.subtask_report().unwrap();
+    assert_eq!(report.used, SubtaskBudget { turns: 1, calls: 0 });
+    assert_eq!(report.remaining, SubtaskBudget { turns: 0, calls: 0 });
     child.try_cancel().unwrap();
     assert_eq!(child.wait().await.unwrap(), Outcome::Cancelled);
+    assert_eq!(parent.subtask_report().unwrap().remaining, report.remaining);
     assert!(matches!(
         runtime.start_child(&parent, Subtask::new("b", "hold", 1, 0)),
         Err(Error::SubtaskBudget)

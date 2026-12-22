@@ -148,9 +148,15 @@ async fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
             }
         }
         match run.phase()? {
-            Phase::Waiting(_) if decision.is_some() => {
+            // Let the driver commit the expiry result before reporting the next
+            // phase. A supplied decision must never carry over to the next call.
+            Phase::Waiting(ticket) if ticket.is_expired() => decision = None,
+            Phase::Waiting(ticket) if decision.is_some() => {
                 let (key, allow) = decision.take().unwrap();
-                run.resolve(&key, "local", allow)?;
+                match run.resolve(&key, "local", allow) {
+                    Err(Error::Stale) if ticket.is_expired() => (),
+                    result => result?,
+                }
             }
             Phase::Reconcile(_) if resolution.is_some() => {
                 let (key, result) = resolution.take().unwrap();

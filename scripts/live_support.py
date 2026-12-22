@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from dist_check import STAGES as DIST_STAGES
 from dist_support import DECISIONS, checked_file, safe_relative, unpack_bundle, validate_tools
-from rc_support import fingerprint
+from rc_support import build_environment, fingerprint
 
 
 ACP_SCENARIOS = (
@@ -29,15 +29,9 @@ def local_endpoint(value):
 
 
 def live_environment(target):
-    environment = {key: value for key, value in os.environ.items()
-                   if not key.startswith('OMEGA_') and key.lower() not in {
-                       'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy',
-                   }}
-    for key in ['RUSTC_WRAPPER', 'RUSTC_WORKSPACE_WRAPPER', 'CARGO_BUILD_TARGET']:
-        environment.pop(key, None)
-    environment.update(CARGO_TARGET_DIR=str(target), CARGO_NET_OFFLINE='true', CARGO_INCREMENTAL='0',
-                       PYTHONDONTWRITEBYTECODE='1', NO_PROXY='localhost,127.0.0.1,::1',
-                       no_proxy='localhost,127.0.0.1,::1')
+    environment = {key: value for key, value in build_environment(target).items()
+                   if key.lower() not in {'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy'}}
+    environment.update(NO_PROXY='localhost,127.0.0.1,::1', no_proxy='localhost,127.0.0.1,::1')
     return environment
 
 

@@ -7,7 +7,7 @@ import shutil
 import tarfile
 
 from rc_check import STAGES as RC_STAGES
-from rc_support import fingerprint
+from rc_support import allowed_source_file, fingerprint
 
 
 MAX_MEMBERS = 4096
@@ -111,8 +111,7 @@ def validate_rc(root, policy):
     for entry in entries:
         name = entry['path']
         relative = safe_relative(name)
-        if (name in names or (name != '.gitignore' and relative.suffix not in {
-                '.rs', '.toml', '.lock', '.md', '.py', '.sh', '.json', '.txt'})):
+        if name in names or not allowed_source_file(relative):
             raise ValueError(f'Invalid source entry: {name}')
         path = checked_file(root / 'source', name)
         total += path.stat().st_size

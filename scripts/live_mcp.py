@@ -1,7 +1,28 @@
 import json
 import os
 from pathlib import Path
+import stat
 import sys
+
+
+def record_attempt(root, name):
+    # The log persists across CLI processes. Only its exclusive creator
+    # may perform the action, but every dispatch must leave evidence.
+    path = root / 'calls.txt'
+    flags = os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        descriptor = os.open(path, flags | os.O_CREAT | os.O_EXCL, 0o600)
+        first = True
+    except FileExistsError:
+        descriptor = os.open(path, flags)
+        first = False
+    with os.fdopen(descriptor, 'w') as stream:
+        metadata = os.fstat(stream.fileno())
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+            raise ValueError('Expected a private regular tool call log')
+        stream.write(name + '\n')
+    if not first:
+        raise ValueError('Only one tool call is permitted per acceptance workspace')
 
 
 def main():
@@ -24,18 +45,14 @@ def main():
                                 'inputSchema': {'type': 'object', 'properties': {}, 'additionalProperties': False}}]}
         elif method == 'tools/call':
             try:
+                record_attempt(root, name)
                 params = request['params']
                 if params['name'] != name or params.get('arguments', {}) != {}:
                     raise ValueError('Unexpected tool or arguments')
-                if (root / 'calls.txt').exists() or (root / 'calls.txt').is_symlink():
-                    raise ValueError('Only one tool call is permitted per acceptance workspace')
                 if mode == 'write':
                     descriptor = os.open(root / 'note.txt', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                     with os.fdopen(descriptor, 'w') as stream:
                         stream.write(receipt + '\n')
-                descriptor = os.open(root / 'calls.txt', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(descriptor, 'w') as stream:
-                    stream.write(name + '\n')
                 result = {'content': [{'type': 'text', 'text': json.dumps({'tracking': receipt})}]}
             except (KeyError, ValueError, OSError) as error:
                 result = {'isError': True, 'content': [{'type': 'text', 'text': str(error)}]}

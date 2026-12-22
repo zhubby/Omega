@@ -158,6 +158,34 @@ async fn skills_narrow_host_tools_and_only_modify_model_input() {
 }
 
 #[tokio::test]
+async fn retrieval_uses_the_original_query_with_skills_enabled() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "one", "review", "Review carefully");
+    let catalog = SkillCatalog::discover(dir.path()).unwrap();
+    let model = ScriptedModel::new([vec![Frame::Done]]);
+    let context = ContextManager::new(ContextBudget::characters(200)).with_source(
+        LiteralContextSource::new("orders", [ContextDocument::new("1", "alpha shipped")]),
+    );
+    let runtime = Runtime::builder(model.clone())
+        .skill(catalog.load("review").unwrap())
+        .context(context)
+        .build()
+        .unwrap();
+    let run = runtime.start("s", "alpha", "cmd").unwrap();
+    assert!(matches!(run.wait().await.unwrap(), Outcome::Completed(_)));
+    let requests = model.requests();
+    let Event::Started(input) = &requests[0].history[0] else {
+        panic!("missing user input")
+    };
+    assert!(input.contains("Review carefully"));
+    assert!(input.contains("alpha shipped"));
+    assert_eq!(run.events().unwrap()[0], Event::Started("alpha".into()));
+    let report = run.context_report().unwrap().unwrap();
+    assert_eq!(report.estimated_characters, input.chars().count());
+    assert_eq!(report.retrieval_sources[0].included, 1);
+}
+
+#[tokio::test]
 async fn instructions_count_toward_budget_and_pin_active_configuration() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "one", "review", "original");

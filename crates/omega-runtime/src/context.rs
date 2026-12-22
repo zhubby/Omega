@@ -174,6 +174,13 @@ impl ContextManager {
         Ok(self.select_with_report(history)?.events)
     }
     pub fn select_with_report(&self, history: &[Event]) -> Result<ContextSelection, String> {
+        self.select_with_query(history, None)
+    }
+    fn select_with_query(
+        &self,
+        history: &[Event],
+        query: Option<&str>,
+    ) -> Result<ContextSelection, String> {
         let mut rounds = Vec::new();
         for (index, event) in history.iter().enumerate() {
             if matches!(event, Event::Started(_)) {
@@ -239,10 +246,12 @@ impl ContextManager {
         let mut summary_included = false;
         let mut retrieval_sources = Vec::new();
         let current_offset = current - first;
-        if let Event::Started(input) = &mut events[current_offset] {
-            let query = input.clone();
+        if let (Event::Started(input), Event::Started(original)) =
+            (&mut events[current_offset], &history[current])
+        {
+            let query = query.unwrap_or(original);
             for source in &self.sources {
-                let matches = source.search(&query);
+                let matches = source.search(query);
                 let matched = matches.len();
                 let mut included = 0;
                 for document in matches {
@@ -322,6 +331,16 @@ impl ContextBuilder for ContextManager {
         let mut history = previous.to_vec();
         history.extend_from_slice(state.history());
         self.select_with_report(&history)
+    }
+    fn build_with_query(
+        &self,
+        previous: &[Event],
+        state: &State,
+        query: &str,
+    ) -> Result<ContextSelection, String> {
+        let mut history = previous.to_vec();
+        history.extend_from_slice(state.history());
+        self.select_with_query(&history, Some(query))
     }
     fn configuration(&self) -> Option<String> {
         Some(format!(

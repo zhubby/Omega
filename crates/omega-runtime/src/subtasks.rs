@@ -100,21 +100,7 @@ impl Record {
                 _ => None,
             })
             .ok_or(Error::Storage)?;
-        let used = SubtaskBudget {
-            turns: self
-                .lifecycle
-                .iter()
-                .filter(|event| matches!(event, RuntimeEvent::ModelStarted))
-                .count(),
-            calls: self
-                .events
-                .iter()
-                .filter_map(|event| match event {
-                    Event::Assistant(reply) => Some(reply.calls.len()),
-                    _ => None,
-                })
-                .sum(),
-        };
+        let (used, remaining) = self.budget(self.limits);
         let limits = SubtaskBudget {
             turns: self.limits.0,
             calls: self.limits.1,
@@ -163,12 +149,9 @@ impl Record {
             depth,
             status: status.into(),
             terminal,
-            limits: limits.clone(),
-            used: used.clone(),
-            remaining: SubtaskBudget {
-                turns: limits.turns.saturating_sub(used.turns),
-                calls: limits.calls.saturating_sub(used.calls),
-            },
+            limits,
+            used,
+            remaining,
             outcome,
             children,
         })
@@ -192,31 +175,36 @@ impl Record {
             .count()
     }
     pub(crate) fn remaining(&self, limits: (usize, usize)) -> (usize, usize) {
-        let attempts = self
-            .lifecycle
-            .iter()
-            .filter(|event| matches!(event, RuntimeEvent::ModelStarted))
-            .count();
-        let calls = self
-            .events
-            .iter()
-            .filter_map(|event| match event {
-                Event::Assistant(reply) => Some(reply.calls.len()),
-                _ => None,
-            })
-            .sum();
-        self.children.values().fold(
-            (
-                limits.0.saturating_sub(attempts),
-                limits.1.saturating_sub(calls),
-            ),
-            |(turns, calls), child| {
-                (
-                    turns.saturating_sub(child.spec.limits.0),
-                    calls.saturating_sub(child.spec.limits.1),
-                )
-            },
-        )
+        let (_, remaining) = self.budget(limits);
+        (remaining.turns, remaining.calls)
+    }
+
+    fn budget(&self, limits: (usize, usize)) -> (SubtaskBudget, SubtaskBudget) {
+        let used = SubtaskBudget {
+            turns: self
+                .lifecycle
+                .iter()
+                .filter(|event| matches!(event, RuntimeEvent::ModelStarted))
+                .count(),
+            calls: self
+                .events
+                .iter()
+                .filter_map(|event| match event {
+                    Event::Assistant(reply) => Some(reply.calls.len()),
+                    _ => None,
+                })
+                .sum(),
+        };
+        let mut remaining = SubtaskBudget {
+            turns: limits.0.saturating_sub(used.turns),
+            calls: limits.1.saturating_sub(used.calls),
+        };
+        // Reservations are never returned, even when a child finishes early.
+        for child in self.children.values() {
+            remaining.turns = remaining.turns.saturating_sub(child.spec.limits.0);
+            remaining.calls = remaining.calls.saturating_sub(child.spec.limits.1);
+        }
+        (used, remaining)
     }
 }
 

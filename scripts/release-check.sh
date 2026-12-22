@@ -11,6 +11,20 @@ for tool in cargo python3; do
     fi
 done
 
+# Use the same exclusions as the RC, distribution and live drivers. Only
+# shell variable names cross this boundary, never their values.
+overrides=$(python3 -B -c '
+import os
+import sys
+sys.path.insert(0, "scripts")
+from rc_support import cargo_overrides
+for name in cargo_overrides(os.environ):
+    if name.isascii() and name.isidentifier():
+        print(name)
+')
+for name in $overrides; do
+    unset "$name"
+done
 export CARGO_NET_OFFLINE=true
 
 printf '\n[1/3] Formatting\n'

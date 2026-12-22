@@ -83,6 +83,16 @@ def prompt(text, number):
     send('session/prompt', dict(sessionId=session, prompt=[dict(type='text', text=text)]), number)
 
 
+def check_pagination(expected):
+    send('session/events', dict(sessionId=session), 1100)
+    assert until(1100)[0] == expected
+    for field in ('cursor', 'limit'):
+        for value in (-1, 0.5, '1', True, None, 2**64):
+            send('session/events', {'sessionId': session, field: value}, 1101)
+            error = read()['error']
+            assert error['code'] == -32602 and error['data']['code'] == 'INVALID_PARAMS', error
+
+
 def permission():
     while True:
         message = read()
@@ -165,6 +175,7 @@ with tempfile.TemporaryDirectory() as folder:
             send('session/events', dict(sessionId=session, cursor=0, limit=1), 23)
             page = until(23)[0]
             assert page == {'events': [], 'nextCursor': 0, 'hasMore': False}
+            check_pagination(page)
             send('session/events', dict(sessionId=session, cursor=0, limit=1), 24)
             assert until(24)[0] == {'events': [], 'nextCursor': 0, 'hasMore': False}
             send('session/events', dict(sessionId=session, cursor=2), 25)
@@ -189,6 +200,7 @@ with tempfile.TemporaryDirectory() as folder:
             send('session/events', dict(sessionId=session, cursor=0, limit=128), 18)
             completed_events = until(18)[0]
             assert completed_events['events'] and not completed_events['hasMore']
+            check_pagination(completed_events)
             for number, action in [(4, 'reject_once'), (5, 'allow_once')]:
                 prompt('read', number)
                 message = permission()

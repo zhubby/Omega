@@ -53,6 +53,11 @@ pub struct Ticket {
     #[serde(default)]
     pub replay_safe: bool,
 }
+impl Ticket {
+    pub fn is_expired(&self) -> bool {
+        now() >= self.expires
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
 pub enum Phase {
     #[default]
@@ -472,7 +477,7 @@ impl RunHandle {
                 || self.cancel.is_cancelled()
                 || key != ticket.key
                 || principal != ticket.principal
-                || now() >= ticket.expires
+                || ticket.is_expired()
             {
                 return Err(Error::Stale);
             }

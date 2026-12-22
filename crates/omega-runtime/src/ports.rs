@@ -51,6 +51,16 @@ pub trait ContextBuilder: Send + Sync {
         let report = crate::ContextReport::measure(previous.len() + state.history().len(), &events);
         Ok(crate::ContextSelection { events, report })
     }
+    /// `state` includes any skill instructions for the model. Retrieval should
+    /// search with the original user input in `query`.
+    fn build_with_query(
+        &self,
+        previous: &[Event],
+        state: &State,
+        _query: &str,
+    ) -> Result<crate::ContextSelection, String> {
+        self.build_with_report(previous, state)
+    }
     fn configuration(&self) -> Option<String> {
         None
     }
