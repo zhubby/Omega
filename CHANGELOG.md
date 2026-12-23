@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2 — Integrity Verification（未发布）
+
+- 增加只读 `sessions verify`，完整校验会话历史并输出不包含 prompt 与命令 ID 的 JSON 摘要。
+- 增加 `SqliteStore::open_read_only` 与 `verify`，支持备份前校验，不创建缺失数据库、不持有写入锁。
+- CLI 的只读会话命令使用 SQLite 只读连接，`sessions resume` 继续使用可写连接。
+
 ## 0.2.1 — Observability and Storage Operations（未发布）
 
 - CLI 和 ACP 新增 `--trace-file PATH`，默认关闭。运行时提供结构化 `tracing` 事件，覆盖运行启动/结束、模型请求、工具审批、执行、超时和外部核对。日志只保留哈希标识、耗时、大小和状态，不记录 prompt、工具参数或工具结果。

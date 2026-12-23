@@ -67,6 +67,8 @@ enum Sessions {
         #[arg(long)]
         limit: Option<NonZeroUsize>,
     },
+    /// Verify the complete session history and print a redacted summary.
+    Verify,
     /// Print the complete session snapshot as JSON. May contain sensitive data.
     Export,
     /// Resume an existing command using its saved input and original settings.
@@ -161,6 +163,41 @@ async fn sessions(
         println!("{}", serde_json::to_string(&store.session_keys()?)?);
         return Ok(ExitCode::SUCCESS);
     }
+    if matches!(command, Sessions::Verify) {
+        let saved = store.load(session)?;
+        if saved.revision == 0 {
+            return Err("session not found".into());
+        }
+        let state = saved.recovery_state()?;
+        let events = saved
+            .runs
+            .iter()
+            .map(|record| record.events.len())
+            .sum::<usize>();
+        let status = saved
+            .runs
+            .last()
+            .map(|record| match record.events.last() {
+                Some(Event::Ended(Outcome::Completed(_))) => "completed",
+                Some(Event::Ended(Outcome::Failed(_))) => "failed",
+                Some(Event::Ended(Outcome::Cancelled)) => "cancelled",
+                _ => record.phase.as_str(),
+            })
+            .unwrap_or("empty");
+        println!(
+            "{}",
+            serde_json::json!({
+                "session": omega::redact_identifier(session),
+                "revision": saved.revision,
+                "runs": saved.runs.len(),
+                "events": events,
+                "status": status,
+                "recovery": state.as_str(),
+                "valid": true
+            })
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
     if let Sessions::Replay { offset, limit } = command {
         let page = store.command(session, id)?;
         if page.revision == 0 {
@@ -223,7 +260,9 @@ async fn sessions(
     }
     saved.recovery_state()?;
     match command {
-        Sessions::List | Sessions::Inspect { .. } | Sessions::Replay { .. } => unreachable!(),
+        Sessions::List | Sessions::Inspect { .. } | Sessions::Replay { .. } | Sessions::Verify => {
+            unreachable!()
+        }
         Sessions::Export => println!("{}", serde_json::to_string(&saved)?),
         Sessions::Resume => {
             let record = saved_command(&saved, id)?;
@@ -246,7 +285,11 @@ async fn main() -> CliResult<ExitCode> {
             if options.prompt.is_some() || options.list_skills {
                 return Err("session commands do not accept a prompt or --list-skills".into());
             }
-            let store = Arc::new(SqliteStore::open_existing(&options.db)?);
+            let store = Arc::new(if matches!(action, Sessions::Resume) {
+                SqliteStore::open_existing(&options.db)?
+            } else {
+                SqliteStore::open_read_only(&options.db)?
+            });
             if let Some(path) = &options.trace_file {
                 omega_protocol::init_trace_file(path)?;
             }

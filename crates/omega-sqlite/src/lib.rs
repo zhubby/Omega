@@ -185,6 +185,16 @@ impl SqliteStore {
         )
     }
 
+    /// Open an existing database for offline inspection without taking the
+    /// writer's exclusive SQLite lock. The returned store rejects writes at
+    /// the SQLite connection level as well as through the public read APIs.
+    pub fn open_read_only(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
+        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        db.busy_timeout(std::time::Duration::ZERO)?;
+        db.execute_batch("PRAGMA query_only=ON;")?;
+        Ok(Self(Mutex::new(db)))
+    }
+
     fn initialize(db: Connection, create_schema: bool) -> rusqlite::Result<Self> {
         db.busy_timeout(std::time::Duration::ZERO)?;
         db.execute_batch(
@@ -195,6 +205,17 @@ impl SqliteStore {
         }
         db.execute_batch("COMMIT;")?;
         Ok(Self(Mutex::new(db)))
+    }
+
+    /// Validate every stored session and return the number of valid sessions.
+    /// This is intended for offline backups and release checks. It performs
+    /// the same full recovery validation used before resuming a command.
+    pub fn verify(&self) -> Result<usize, Error> {
+        let keys = self.session_keys()?;
+        for key in &keys {
+            self.load(key)?.recovery_state()?;
+        }
+        Ok(keys.len())
     }
     fn save(&self, key: &str, next: &Session, latest_only: bool) -> Result<(), Error> {
         if next.revision <= 0 {

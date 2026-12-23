@@ -202,6 +202,19 @@ pub enum RecoveryState {
     Completed,
 }
 
+impl RecoveryState {
+    /// Stable machine-readable name for recovery and inspection reports.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Empty => "empty",
+            Self::Resume => "resume",
+            Self::WaitingApproval => "waiting_approval",
+            Self::NeedsReconciliation => "needs_reconciliation",
+            Self::Completed => "completed",
+        }
+    }
+}
+
 impl Session {
     // A terminal handle never writes again. Its earlier history remains in the store.
     fn retain_latest(&mut self) {

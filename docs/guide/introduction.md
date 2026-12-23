@@ -10,7 +10,7 @@ Omega runs the loop between a model and your tools. Hosts provide the model, too
 
 This book is the maintained entry point for using and operating Omega. The repository [README](https://github.com/zhubby/Omega/blob/main/README.md) remains the concise project overview. Chinese milestone records and design history remain linked from the reference chapters.
 
-## v0.2.1 at a glance
+## v0.2.2 at a glance
 
 - Runtime handles and child-task caches use weak references for completed work.
 - SQLite v3 archives immutable completed commands and updates only the current record.
@@ -19,6 +19,7 @@ This book is the maintained entry point for using and operating Omega. The repos
 - Linux x86_64 and macOS arm64 run the offline CI checks.
 - Runtime emits opt-in structured tracing events with redacted identifiers and payload sizes.
 - SQLite-backed session inspection reads command history in pages, and CLI replay can limit event output.
+- Read-only verification can validate a database without taking the writer lock or creating a missing file.
 - Fault-injection coverage checks archive corruption, lock contention, and long-session recovery.
 
 ## Quick verification

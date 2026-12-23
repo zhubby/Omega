@@ -602,7 +602,7 @@ dependencies = [
 
 [[package]]
 name = "omega"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "omega-core",
  "omega-runtime",
@@ -610,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "omega-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -619,7 +619,7 @@ dependencies = [
 
 [[package]]
 name = "omega-rc-host"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "omega",
  "omega-sqlite",
@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "omega-runtime"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "cap-std",
@@ -648,7 +648,7 @@ dependencies = [
 
 [[package]]
 name = "omega-sqlite"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "omega-core",
  "omega-runtime",

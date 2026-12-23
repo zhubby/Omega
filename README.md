@@ -152,6 +152,8 @@ umask 077
 
 `replay` prints committed events as JSON Lines. It preserves the original terminal exit code or reports pending tickets with code 20 or 21. Other incomplete commands exit with code 1. Repeating the original prompt with the same ID also replays a terminal result offline. A different input still fails.
 
+Run `sessions verify` to validate the complete stored history and print a redacted integrity summary. It never starts a model or writes to the database.
+
 Add `--offset 0 --limit 50` to `sessions inspect` for a page of commands with `offset`, `total`, and `hasMore`. The same flags on `sessions replay` count events within the selected command. Omit both flags for the full output. See [storage and compatibility](docs/guide/storage.md) for SDK and ACP cursor semantics.
 
 The CLI and ACP accept `--trace-file PATH` for opt-in JSON Lines diagnostics. Use a new file for each process. Logs include hashed identifiers, timings, sizes, and status. Prompts, model output, tool arguments, results, and approval keys stay out of the trace. Keep the file private because predictable identifiers can be guessed.
@@ -409,7 +411,7 @@ New snapshot fields use defaults for older records. A legacy run gets a run ID a
 
 ### Release checks
 
-The workspace version is **0.2.1**. Use local source dependencies. The minimum supported Rust version, license, and public distribution channel remain open. The following checks run locally and do not publish artifacts.
+The workspace version is **0.2.2**. Use local source dependencies. The minimum supported Rust version, license, and public distribution channel remain open. The following checks run locally and do not publish artifacts.
 
 | Check | Command | What it verifies |
 | --- | --- | --- |

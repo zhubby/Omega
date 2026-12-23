@@ -2,6 +2,12 @@
 
 `omega-sqlite` stores sessions with revision checks and exclusive single-process access.
 
+For offline inspection and backup verification, use `SqliteStore::open_read_only(path)`.
+It opens an existing database with SQLite's read-only and `query_only` flags, so it does
+not take the writer's exclusive lock or create a missing file. `SqliteStore::verify()`
+loads and recovery-checks every session and returns the number of valid sessions. A
+read-only store cannot commit changes.
+
 ## Snapshot versions
 
 SQLite reads snapshot versions 1, 2, and 3. A successful write upgrades that session to v3. Older binaries cannot read v3, so back up the database before upgrading.
@@ -28,6 +34,16 @@ cargo test --release --offline --locked -p omega-sqlite --test fault_injection \
 ```
 
 It runs 10,000 commands in one session, reopens the database, checks every command in pages of 127, reads the final events, and replays the first command without calling the model. The default tests cover archive corruption, process lock contention, failed commits before dispatch and after a write, and cancellation at a tool deadline.
+
+## Integrity verification
+
+The CLI command `sessions verify` loads and validates the complete session, including replay ordering and duplicate command IDs, then prints a redacted JSON summary. It does not start a model or modify SQLite.
+
+```sh
+omega --db omega.db sessions verify --session local
+```
+
+A successful result contains `revision`, command and event counts, terminal `status`, recovery classification, and `valid: true`. A damaged or inconsistent session exits with an error and produces no success summary.
 
 ## Command and event pages
 

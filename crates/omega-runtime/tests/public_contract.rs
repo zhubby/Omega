@@ -45,6 +45,20 @@ fn phase_uses_the_same_public_names_as_acp() {
 }
 
 #[test]
+fn recovery_state_uses_stable_machine_names() {
+    use omega_runtime::RecoveryState;
+
+    assert_eq!(RecoveryState::Empty.as_str(), "empty");
+    assert_eq!(RecoveryState::Resume.as_str(), "resume");
+    assert_eq!(RecoveryState::WaitingApproval.as_str(), "waiting_approval");
+    assert_eq!(
+        RecoveryState::NeedsReconciliation.as_str(),
+        "needs_reconciliation"
+    );
+    assert_eq!(RecoveryState::Completed.as_str(), "completed");
+}
+
+#[test]
 fn old_session_snapshots_accept_new_m16_fields_as_defaults() {
     let snapshot: Session = serde_json::from_value(json!({
         "revision": 3,

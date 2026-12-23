@@ -73,6 +73,68 @@ fn future_snapshot_versions_are_rejected_explicitly() {
 }
 
 #[test]
+fn read_only_open_supports_backup_verification_without_a_writer_lock() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("readonly.db");
+    let writer = SqliteStore::open(&path).unwrap();
+    let session = snapshot(
+        1,
+        json!([
+            {"Started":"input"},
+            {"Ended":{"Completed":"done"}}
+        ]),
+    );
+    writer.commit("s", &session).unwrap();
+    // The writer uses an exclusive SQLite lock by design. Close it before
+    // opening inspection connections. Read-only inspection itself acquires no
+    // writer lock and multiple readers can inspect the same database.
+    drop(writer);
+    let read_only = SqliteStore::open_read_only(&path).unwrap();
+    let second_read_only = SqliteStore::open_read_only(&path).unwrap();
+    assert_eq!(second_read_only.verify().unwrap(), 1);
+    assert_eq!(read_only.verify().unwrap(), 1);
+    assert_eq!(read_only.session_keys().unwrap(), ["s"]);
+    assert_eq!(read_only.load("s").unwrap().runs.len(), 1);
+
+    let mut next = session.clone();
+    next.revision = 2;
+    assert_eq!(read_only.commit("s", &next), Err(Error::Storage));
+}
+
+#[test]
+fn read_only_open_rejects_missing_database_without_creating_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("missing.db");
+    assert!(SqliteStore::open_read_only(&path).is_err());
+    assert!(!path.exists());
+}
+
+#[test]
+fn read_only_verify_rejects_corrupt_archived_history() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("corrupt.db");
+    let store = SqliteStore::open(&path).unwrap();
+    let mut session = snapshot(
+        1,
+        json!([{"Started":"input"}, {"Ended":{"Completed":"done"}}]),
+    );
+    store.commit("first", &session).unwrap();
+    session.revision = 2;
+    let mut second = session.runs[0].clone();
+    second.command = "second".into();
+    session.runs.push(second);
+    store.commit("first", &session).unwrap();
+    drop(store);
+    drop(SqliteStore::open_read_only(&path).unwrap());
+    Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE session_runs SET body='1' WHERE ordinal=0", [])
+        .unwrap();
+    let read_only = SqliteStore::open_read_only(&path).unwrap();
+    assert_eq!(read_only.verify(), Err(Error::Storage));
+}
+
+#[test]
 fn recovery_classification_distinguishes_empty_resume_and_completed() {
     assert_eq!(
         Session::default().recovery_state().unwrap(),

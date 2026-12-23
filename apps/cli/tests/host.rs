@@ -488,3 +488,62 @@ fn pagination_is_opt_in_and_does_not_change_failure_status() {
         assert_eq!(invoke(&[action, "--limit", "0"]).status.code(), Some(2));
     }
 }
+
+#[test]
+fn sessions_verify_reports_a_redacted_integrity_summary() {
+    use omega::{RunStore, Session};
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("verify.db");
+    let snapshot: Session = serde_json::from_value(json!({
+        "revision": 1,
+        "runs": [{
+            "command": "private-command",
+            "events": [{"Started":"private prompt"}, {"Ended":{"Completed":"done"}}],
+            "phase": "Ready", "cancelled": false, "config": "v1"
+        }]
+    }))
+    .unwrap();
+    omega_sqlite::SqliteStore::open(&db)
+        .unwrap()
+        .commit("private-session", &snapshot)
+        .unwrap();
+    let output = Command::new(support::binary())
+        .current_dir(&dir)
+        .args([
+            "sessions",
+            "verify",
+            "--db",
+            "verify.db",
+            "--session",
+            "private-session",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let summary: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(summary["valid"], true);
+    assert_eq!(summary["runs"], 1);
+    assert_eq!(summary["events"], 2);
+    assert_eq!(summary["status"], "completed");
+    assert_eq!(summary["recovery"], "completed");
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("private prompt"));
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("private-command"));
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("private-session"));
+    assert_eq!(
+        summary["session"],
+        omega::redact_identifier("private-session")
+    );
+}
+
+#[test]
+fn sessions_verify_does_not_create_a_missing_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = Command::new(support::binary())
+        .current_dir(&dir)
+        .args(["sessions", "verify", "--db", "missing.db"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(!dir.path().join("missing.db").exists());
+}
