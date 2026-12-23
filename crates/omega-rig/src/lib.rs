@@ -12,6 +12,9 @@ use rig_core::{
 };
 use std::{collections::HashMap, sync::Arc, time::Instant};
 
+/// Public Rust API contract version for the provider adapters.
+pub const API_VERSION: u32 = 1;
+
 #[derive(Debug, Clone, Copy)]
 pub enum Protocol {
     Chat,

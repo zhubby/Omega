@@ -18,7 +18,7 @@ import dist_check
 
 
 POLICY = Path(__file__).resolve().parents[1] / 'release-policy.json'
-VERSION = '0.2.2'
+VERSION = '1.0.0'
 
 
 def write_json(path, value):
@@ -129,7 +129,7 @@ class InputTests(FixtureCase):
             validate_rc(self.root, self.policy)
         write_json(manifest, entries)
         policy_path = self.directory / 'policy.json'
-        write_json(policy_path, self.policy | {'product_version': '1.0.0'})
+        write_json(policy_path, self.policy | {'product_version': '0.2.2'})
         with self.assertRaises(ValueError):
             validate_rc(self.root, load_policy(policy_path))
 

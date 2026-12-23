@@ -30,6 +30,13 @@ use std::{
 };
 use tracing::Instrument;
 
+/// Public SDK contract version for the runtime APIs.
+///
+/// The contract version is intentionally separate from the package version so
+/// hosts can record the interface they compiled against. It changes only for
+/// a breaking change to the public runtime surface.
+pub const API_VERSION: u32 = 1;
+
 struct Registered {
     spec: ToolSpec,
     schema: jsonschema::Validator,

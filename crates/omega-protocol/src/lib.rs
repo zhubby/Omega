@@ -2,6 +2,14 @@ use serde::{Deserialize, Serialize};
 
 pub const ACP_PROTOCOL_VERSION: u64 = 1;
 
+/// Public Rust API contract version for this protocol crate.
+///
+/// `ACP_PROTOCOL_VERSION` is the negotiated wire protocol version. This value
+/// covers the Rust types and helper functions exported by `omega-protocol` and
+/// is kept separate so a wire-compatible implementation change does not look
+/// like a protocol upgrade.
+pub const API_VERSION: u32 = 1;
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct InitializeResponse {
     #[serde(rename = "protocolVersion")]

@@ -411,7 +411,7 @@ New snapshot fields use defaults for older records. A legacy run gets a run ID a
 
 ### Release checks
 
-The workspace version is **0.2.2**. Use local source dependencies. The minimum supported Rust version, license, and public distribution channel remain open. The following checks run locally and do not publish artifacts.
+The workspace version is **1.0.0**. Use local source dependencies. The minimum supported Rust version, license, and public distribution channel remain open. The following checks run locally and do not publish artifacts.
 
 | Check | Command | What it verifies |
 | --- | --- | --- |

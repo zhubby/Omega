@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.2.2 — Integrity Verification（未发布）
+## 1.0.0 — Stable API and Release Candidate（待发布）
+
+- 固化公共错误代码、恢复状态名称和完整会话校验 API。
+- 发布策略升级到 1.0.0 候选线。许可证、MSRV、公开渠道、真实 ACP 客户端证据和最终发布授权仍保持明确阻塞状态。
+
+## 0.2.2 — Integrity Verification（历史）
 
 - 增加只读 `sessions verify`，完整校验会话历史并输出不包含 prompt 与命令 ID 的 JSON 摘要。
 - 增加 `SqliteStore::open_read_only` 与 `verify`，支持备份前校验，不创建缺失数据库、不持有写入锁。

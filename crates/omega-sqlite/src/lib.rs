@@ -4,6 +4,8 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use std::{path::Path, sync::Mutex};
 
 pub const SNAPSHOT_VERSION: u32 = 3;
+/// Public Rust API contract version for the SQLite storage adapter.
+pub const API_VERSION: u32 = 1;
 const MIN_SUPPORTED_SNAPSHOT_VERSION: u32 = 1;
 
 /// Events at an absolute cursor across all commands in a session.
@@ -213,7 +215,7 @@ impl SqliteStore {
     pub fn verify(&self) -> Result<usize, Error> {
         let keys = self.session_keys()?;
         for key in &keys {
-            self.load(key)?.recovery_state()?;
+            self.load(key)?.validate()?;
         }
         Ok(keys.len())
     }

@@ -25,6 +25,18 @@ async fn main() -> Result<(), Error> {
 
 The host supplies implementations of `Model`, `Executor`, `Policy`, and `ContextBuilder`. Register tools with `ToolSpec` and a JSON Schema. Tool execution stays denied unless the policy allows it.
 
+## Public contract
+
+The facade exports `omega::API_VERSION`, currently `1`. Hosts can record this
+value alongside their own integration metadata. The core state machine and
+runtime crates expose the same marker independently. These markers identify
+the Rust API contract and are separate from the ACP wire protocol version.
+
+The [public API contract reference](../api-contract.md) lists the covered
+surfaces and the compatibility rules. The value does not indicate registry
+publication or resolve release decisions such as licensing, MSRV, or supported
+platforms.
+
 ## Timeouts
 
 ```rust

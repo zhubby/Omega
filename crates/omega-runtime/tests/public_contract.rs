@@ -87,6 +87,8 @@ fn public_errors_have_stable_messages() {
         Error::Configuration.to_string(),
         "run configuration changed"
     );
+    assert_eq!(Error::Configuration.code(), "CONFIGURATION");
+    assert_eq!(Error::InvalidTool("x".into()).code(), "INVALID_TOOL");
 }
 
 #[test]

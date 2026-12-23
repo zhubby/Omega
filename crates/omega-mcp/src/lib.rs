@@ -14,6 +14,9 @@ use std::{
 };
 use tokio::{process::Command, time::timeout};
 
+/// Public Rust API contract version for the MCP adapter.
+pub const API_VERSION: u32 = 1;
+
 const LIMIT: Duration = Duration::from_secs(30);
 type Client = Arc<RunningService<RoleClient, ()>>;
 pub struct Mcp {

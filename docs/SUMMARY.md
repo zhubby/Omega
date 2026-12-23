@@ -15,6 +15,7 @@
 
 # Reference
 
+- [Public API contract](api-contract.md)
 - [Runtime Design](runtime-design.md)
 - [Release Readiness](release-readiness.md)
 - [M20 RC Acceptance](rc-acceptance.md)

@@ -2,6 +2,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashSet, VecDeque};
 
+/// Public SDK contract version for the core state machine.
+///
+/// This value describes the compatibility surface of `omega-core`. It is
+/// independent from the ACP wire protocol version and from the Cargo package
+/// version. A breaking change to the types re-exported by this crate requires
+/// a new major contract version.
+pub const API_VERSION: u32 = 1;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Call {
     pub id: String,

@@ -41,6 +41,28 @@ pub enum Error {
     UnsupportedSnapshotVersion,
 }
 
+impl Error {
+    /// Stable machine-readable identifier for host integrations.
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::SubtaskScope => "SUBTASK_SCOPE",
+            Self::SubtaskDepth => "SUBTASK_DEPTH",
+            Self::SubtaskBudget => "SUBTASK_BUDGET",
+            Self::Busy => "BUSY",
+            Self::CommandConflict => "COMMAND_CONFLICT",
+            Self::InvalidTool(_) => "INVALID_TOOL",
+            Self::NoRuntime => "NO_RUNTIME",
+            Self::Cursor => "CURSOR",
+            Self::Storage => "STORAGE",
+            Self::Conflict => "CONFLICT",
+            Self::Stale => "STALE",
+            Self::ReconciliationRequired => "RECONCILIATION_REQUIRED",
+            Self::Configuration => "CONFIGURATION",
+            Self::UnsupportedSnapshotVersion => "UNSUPPORTED_SNAPSHOT_VERSION",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Ticket {
     pub key: String,
@@ -216,6 +238,11 @@ impl RecoveryState {
 }
 
 impl Session {
+    /// Validate the complete stored history without classifying its recovery state.
+    pub fn validate(&self) -> Result<(), Error> {
+        validate_records(self.revision, &self.runs, false)
+    }
+
     // A terminal handle never writes again. Its earlier history remains in the store.
     fn retain_latest(&mut self) {
         if self.runs.capacity() > 1 {
@@ -241,7 +268,7 @@ impl Session {
     }
 
     pub fn recovery_state(&self) -> Result<RecoveryState, Error> {
-        validate_records(self.revision, &self.runs, false)?;
+        self.validate()?;
         let Some(record) = self.runs.last() else {
             return Ok(RecoveryState::Empty);
         };
