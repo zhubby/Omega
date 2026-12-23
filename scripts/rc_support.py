@@ -34,7 +34,7 @@ def fingerprint(path):
 
 def allowed_source_file(relative):
     return relative.as_posix() in {'.gitignore', 'assets/omega-256.png'} or relative.suffix in {
-        '.rs', '.toml', '.lock', '.md', '.py', '.sh', '.json', '.txt',
+        '.rs', '.toml', '.lock', '.md', '.py', '.sh', '.json', '.txt', '.css', '.png',
     }
 
 
@@ -51,7 +51,7 @@ def export_source(root, manifest, destination):
                 or relative.as_posix() != name or name in seen):
             raise ValueError(f'Invalid or duplicate source path: {name}')
         if any(part in {'.git', 'target', '__pycache__', 'node_modules'}
-               or (part.startswith('.') and name != '.gitignore')
+               or (part.startswith('.') and name not in {'.gitignore', '.cargo/config.toml'})
                for part in relative.parts):
             raise ValueError(f'Excluded source path: {name}')
         if not allowed_source_file(relative):

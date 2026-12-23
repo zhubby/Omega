@@ -29,8 +29,8 @@ class ExportTests(unittest.TestCase):
     def test_manifest_covers_project_sources_and_fixtures(self):
         root = Path(__file__).resolve().parents[2]
         listed = set((root / 'scripts/rc-source-files.txt').read_text().splitlines())
-        suffixes = {'.rs', '.toml', '.lock', '.md', '.py', '.sh', '.json', '.txt'}
-        required = {'Cargo.toml', 'Cargo.lock', 'README.md', 'CHANGELOG.md', '.gitignore',
+        suffixes = {'.rs', '.toml', '.lock', '.md', '.py', '.sh', '.json', '.txt', '.css', '.png'}
+        required = {'Cargo.toml', 'Cargo.lock', 'README.md', 'CHANGELOG.md', '.gitignore', 'book.toml', '.cargo/config.toml',
                     'assets/omega-256.png'}
         for directory in ['apps', 'crates', 'examples', 'scripts', 'docs']:
             for path in (root / directory).rglob('*'):

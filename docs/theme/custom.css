@@ -1,0 +1,13 @@
+:root {
+  --content-max-width: 980px;
+}
+
+.content main {
+  max-width: var(--content-max-width);
+}
+
+.content main img[alt="Omega logo"] {
+  display: block;
+  width: 128px;
+  margin: 1.5rem auto;
+}

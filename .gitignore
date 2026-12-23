@@ -1,3 +1,5 @@
 /target/
 /examples/live_host/target/
 /omega.db*
+/docs/book/
+/book/

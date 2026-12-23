@@ -1,0 +1,20 @@
+[book]
+title = "Omega Documentation"
+authors = ["Omega contributors"]
+language = "en"
+multilingual = false
+src = "docs"
+
+[build]
+build-dir = "target/book"
+
+[output.html]
+git-repository-url = "https://github.com/zhubby/Omega"
+edit-url-template = "https://github.com/zhubby/Omega/edit/main/docs/{path}"
+site-url = "/Omega/"
+preferred-dark-theme = "ayu"
+additional-css = ["docs/theme/custom.css"]
+
+[output.html.fold]
+enable = true
+level = 1

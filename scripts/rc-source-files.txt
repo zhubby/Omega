@@ -1,3 +1,4 @@
+.cargo/config.toml
 .gitignore
 CHANGELOG.md
 Cargo.lock
@@ -95,6 +96,7 @@ examples/live_host/Cargo.toml
 examples/live_host/Cargo.lock
 examples/live_host/src/main.rs
 scripts/rc-check.sh
+scripts/docs-check.sh
 scripts/rc_check.py
 scripts/rc_support.py
 scripts/dist-check.sh
@@ -111,6 +113,21 @@ scripts/live_cli.py
 scripts/live_mcp.py
 scripts/tests/test_live_check.py
 docs/live-acceptance.md
+docs/SUMMARY.md
+docs/assets/omega-256.png
+docs/theme/custom.css
+docs/guide/acp.md
+docs/guide/cli-and-mcp.md
+docs/guide/context-skills-subtasks.md
+docs/guide/getting-started.md
+docs/guide/introduction.md
+docs/guide/plans.md
+docs/guide/recovery.md
+docs/guide/rust-sdk.md
+docs/guide/specs.md
+docs/guide/storage.md
 docs/superpowers/specs/2026-12-20-m22-live-acceptance-design.md
 docs/superpowers/plans/2026-12-20-m22-live-acceptance.md
 scripts/rc-source-files.txt
+book.toml
+docs/guide/development.md

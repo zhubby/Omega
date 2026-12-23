@@ -17,6 +17,10 @@
   <a href="#development">Development</a>
 </p>
 
+> Full usage and operations documentation is available in the [Omega mdBook](https://zhubby.github.io/Omega/).
+
+Cargo is configured to use the `rsproxy.cn` sparse mirror for crates.io dependencies. Override it with `CARGO_HOME` or a higher-precedence Cargo configuration when your network requires another registry.
+
 Omega runs the loop between a model and your tools. Your application decides which tools the model can see, which calls need approval, and where to store the conversation. You can embed the SDK, run a command from the terminal, or connect an editor over the Agent Client Protocol (ACP).
 
 If a process stops halfway through a tool call, the most important question is whether the action already happened. With SQLite enabled, Omega saves the execution ticket before it calls the tool. On restart, it can replay a completed command, retry a safe call with its original key, or pause while you verify the result.
@@ -362,10 +366,13 @@ A trusted SDK host with exclusive access can use `runtime.inspect_reconciliation
 
 The offline checks require Cargo, rustfmt, Clippy, Python 3, a POSIX shell, and cached dependencies. Tests use temporary directories, subprocesses, and loopback HTTP fixtures.
 
+The repository `.cargo/config.toml` replaces the crates.io source with the `rsproxy.cn` sparse index for dependency fetching in mainland China. `Cargo.lock` still records the canonical crates.io package sources. The release and acceptance scripts run with `--offline` after dependencies have been fetched, so they do not require network access.
+
 ```sh
 cargo fetch --locked
 sh scripts/release-check.sh
 python3 -B -m unittest discover -s scripts/tests -q
+sh scripts/docs-check.sh
 ```
 
 The release check runs formatting, Clippy with warnings denied, workspace tests, and doctests in order. For focused checks, run `cargo test --locked --offline -p omega-acp --test stdio` or `cargo run --locked --offline -p omega-rig --example workspace`.
@@ -410,4 +417,4 @@ Choose a new output directory for each run. The scripts clear inherited Cargo bu
 
 Live model checks require an existing loopback server. Add `--enable-live --endpoint http://127.0.0.1:18991 --model qwen3 --provider-label 'server/model version'` to the live-host command. A real ACP client requires separate operator evidence. The scripts leave `publication_ready` false.
 
-See the [runtime design](docs/runtime-design.md), [release readiness notes](docs/release-readiness.md), and [changelog](CHANGELOG.md) for design decisions and milestone history. These documents are in Chinese.
+See the [Omega mdBook](https://zhubby.github.io/Omega/) for the maintained documentation, or open the [runtime design](docs/runtime-design.md), [release readiness notes](docs/release-readiness.md), and [changelog](CHANGELOG.md) directly for design decisions and milestone history.

@@ -1,0 +1,8 @@
+# Use the rsproxy.cn sparse mirror for crates.io dependencies.
+# This keeps Cargo.lock package identities unchanged while speeding up
+# dependency resolution for users in mainland China.
+[source.crates-io]
+replace-with = "rsproxy"
+
+[source.rsproxy]
+registry = "sparse+https://rsproxy.cn/index/"
