@@ -125,3 +125,48 @@ fn reports_keep_their_full_json_contracts() {
         subtask
     );
 }
+
+#[test]
+fn memory_and_snapshot_only_stores_share_the_page_contract() {
+    use omega_runtime::{MemoryStore, RunStore};
+
+    struct SnapshotOnly(MemoryStore);
+    impl RunStore for SnapshotOnly {
+        fn load(&self, key: &str) -> Result<Session, Error> {
+            self.0.load(key)
+        }
+
+        fn commit(&self, key: &str, next: &Session) -> Result<(), Error> {
+            self.0.commit(key, next)
+        }
+    }
+    let snapshot: Session = serde_json::from_value(json!({
+        "revision": 1,
+        "runs": [
+            {"command": "first", "events": [{"Started":"a"}, {"Ended":"Cancelled"}],
+             "phase": "Ready", "cancelled": true, "config": "v1"},
+            {"command": "second", "events": [{"Started":"b"}],
+             "phase": "Ready", "cancelled": false, "config": "v1"}
+        ]
+    }))
+    .unwrap();
+    let memory = MemoryStore::default();
+    let fallback = SnapshotOnly(MemoryStore::default());
+    for store in [&memory as &dyn RunStore, &fallback] {
+        assert_eq!(store.page("s", 0, 1).unwrap().revision, 0);
+        store.commit("s", &snapshot).unwrap();
+        assert!(matches!(store.page("s", 0, 0), Err(Error::Cursor)));
+        let mut page = store.page("s", 0, 1).unwrap();
+        assert_eq!((page.revision, page.total, page.offset), (1, 2, 0));
+        assert!(page.has_more);
+        assert_eq!(page.runs[0].command, "first");
+        page.has_more = false;
+        assert_eq!(page.validate(), Err(Error::Storage));
+        let last = store.page("s", 1, usize::MAX).unwrap();
+        assert_eq!(last.runs[0].command, "second");
+        assert!(!last.has_more);
+        let end = store.page("s", usize::MAX, 2).unwrap();
+        assert!(end.runs.is_empty() && !end.has_more);
+        assert_eq!(end.total, 2);
+    }
+}

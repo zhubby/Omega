@@ -11,6 +11,7 @@ rig-reqwest = { version = "=0.47.0",default-features=false,features=["native-tls
 futures.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

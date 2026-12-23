@@ -35,6 +35,8 @@ jobs:
           rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
           rustc --version
           cargo --version
+      - name: Install mdBook
+        run: cargo install mdbook --version 0.4.52 --locked
       - name: Fetch locked dependencies for all workspaces
         run: |
           cargo fetch --locked
@@ -43,8 +45,6 @@ jobs:
           echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
       - name: Run workspace release checks
         run: sh scripts/release-check.sh
-      - name: Install mdBook
-        run: cargo install mdbook --version 0.4.52 --locked
       - name: Build documentation
         run: sh scripts/docs-check.sh
       - name: Test release scripts

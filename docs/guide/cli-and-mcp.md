@@ -18,6 +18,14 @@ umask 077
 
 `list` prints session IDs. `inspect` prints command states and event counts. `replay` prints committed events as JSON Lines and preserves terminal exit codes. `export` includes prompts, results, configuration, and pending tickets, so keep it private.
 
+To page through a long session, add `--offset 50 --limit 25` to `sessions inspect`. The result includes `offset`, `total`, and `hasMore`. On `sessions replay`, the same flags select events within the chosen command. Both offsets start at zero and limits must be positive. Omitting the flags returns the full output.
+
+For [structured diagnostics](storage.md#observability), pass a fresh log path on each invocation. The file contains JSON Lines and is separate from the command output.
+
+```sh
+./target/debug/omega --db target/demo.db --trace-file target/query.jsonl --id query-1 "Hello"
+```
+
 Use `sessions resume` when a command needs a model, MCP server, skills, approval, or reconciliation.
 
 ```sh

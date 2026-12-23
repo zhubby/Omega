@@ -130,6 +130,96 @@ fn order(
 }
 
 #[test]
+fn trace_files_correlate_approval_and_resume_without_exposing_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("runs.db");
+    let id = "private-command";
+    let session = "private-session";
+    let invoke = |path, extra: &[&str]| {
+        let mut args = vec!["--session", session, "--trace-file", path];
+        args.extend_from_slice(extra);
+        order(dir.path(), &db, id, &args)
+    };
+    let waiting = invoke("waiting.jsonl", &[]);
+    assert_eq!(waiting.status.code(), Some(20), "{waiting:?}");
+    let ticket: omega::Ticket = serde_json::from_slice(&waiting.stderr).unwrap();
+    let decision = ["--approve", &ticket.key];
+    let original = std::fs::read(dir.path().join("waiting.jsonl")).unwrap();
+    assert!(!invoke("waiting.jsonl", &decision).status.success());
+    assert_eq!(
+        std::fs::read(dir.path().join("waiting.jsonl")).unwrap(),
+        original
+    );
+    assert!(!dir.path().join("tool-calls").exists());
+
+    let completed = invoke("completed.jsonl", &decision);
+    assert!(completed.status.success(), "{completed:?}");
+    assert!(completed.stderr.is_empty());
+    assert!(completed.stdout.starts_with(&waiting.stdout));
+    assert!(String::from_utf8_lossy(&completed.stdout).contains("shipped"));
+    for line in String::from_utf8_lossy(&completed.stdout).lines() {
+        serde_json::from_str::<omega::Event>(line).unwrap();
+    }
+
+    let traces = |file: &str| {
+        let path = dir.path().join(file);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(path.metadata().unwrap().permissions().mode() & 0o077, 0);
+        }
+        let log = std::fs::read_to_string(path).unwrap();
+        for secret in [
+            id,
+            session,
+            &ticket.key,
+            &ticket.call.id,
+            &ticket.call.name,
+            "remote",
+            "order",
+            "shipped",
+            "demo complete",
+            dir.path().to_str().unwrap(),
+        ] {
+            assert!(!log.contains(secret), "trace leaked {secret}");
+        }
+        log.lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect::<Vec<serde_json::Value>>()
+    };
+    fn entry<'a>(log: &'a [serde_json::Value], message: &str) -> &'a serde_json::Value {
+        log.iter()
+            .find(|row| row["fields"]["message"] == message)
+            .unwrap_or_else(|| panic!("missing {message} in {log:?}"))
+    }
+    let first = traces("waiting.jsonl");
+    let second = traces("completed.jsonl");
+    let opened = &entry(&first, "run_opened")["fields"];
+    assert_eq!(opened["session"], omega::redact_identifier(session));
+    assert_eq!(opened["command"], omega::redact_identifier(id));
+    let run = opened["run_id"].as_str().unwrap();
+    assert_eq!(
+        entry(&first, "tool_approval_requested")["span"]["run_id"],
+        run
+    );
+    assert_eq!(entry(&second, "run_opened")["fields"]["run_id"], run);
+    assert_eq!(entry(&second, "approval_decided")["fields"]["run_id"], run);
+    for message in [
+        "mcp_call_finished",
+        "tool_execution_finished",
+        "run_driver_finished",
+    ] {
+        let row = entry(&second, message);
+        assert_eq!(row["span"]["run_id"], run);
+        assert!(row["fields"]["elapsed_ms"].is_u64());
+    }
+    assert_eq!(
+        entry(&second, "run_driver_finished")["fields"]["status"],
+        "completed"
+    );
+}
+
+#[test]
 fn approval_is_bound_to_the_mcp_working_directory() {
     let first = tempfile::tempdir().unwrap();
     let other = tempfile::tempdir().unwrap();
@@ -264,6 +354,24 @@ fn session_commands_replay_offline_and_only_resume_dispatches() {
     assert_eq!(state["runs"][0]["status"], "completed");
     assert_eq!(state["runs"][1]["status"], "waiting_approval");
     assert!(!String::from_utf8_lossy(&inspect.stdout).contains("shipped"));
+    let page = invoke(&[
+        "sessions",
+        "inspect",
+        "--session",
+        "local",
+        "--offset",
+        "1",
+        "--limit",
+        "1",
+    ]);
+    let page: serde_json::Value = serde_json::from_slice(&page.stdout).unwrap();
+    assert_eq!(page["offset"], 1);
+    assert_eq!(page["total"], 2);
+    assert!(!page["hasMore"].as_bool().unwrap());
+    assert_eq!(page["runs"].as_array().unwrap().len(), 1);
+    let partial = invoke(&["sessions", "replay", "--id", "first", "--limit", "1"]);
+    assert_eq!(partial.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&partial.stdout).lines().count(), 1);
     let exported = invoke(&["sessions", "export"]);
     let snapshot: omega::Session = serde_json::from_slice(&exported.stdout).unwrap();
     assert_eq!(snapshot.runs.len(), 2);
@@ -326,5 +434,57 @@ fn failed_commands_replay_their_exit_code_without_a_provider() {
                 .code(),
             Some(2)
         );
+    }
+}
+
+#[test]
+fn pagination_is_opt_in_and_does_not_change_failure_status() {
+    use omega::{RunStore, Session};
+    use serde_json::{Value, json};
+    let dir = tempfile::tempdir().unwrap();
+    let mut runs = (0..101)
+        .map(|i| {
+            json!({
+                "command": format!("cmd-{i}"),
+                "events": [{"Started":"q"}, {"Ended":"Cancelled"}],
+                "phase": "Ready", "cancelled": false, "config": "old"
+            })
+        })
+        .collect::<Vec<_>>();
+    let mut events = vec![json!({"Started":"q"})];
+    events.extend((0..100).map(|_| json!({"Assistant":{"text":"ok","calls":[]}})));
+    events.push(json!({"Ended":{"Failed":"unavailable"}}));
+    runs[100]["events"] = events.into();
+    let session: Session = serde_json::from_value(json!({"revision":1, "runs":runs})).unwrap();
+    omega_sqlite::SqliteStore::open(dir.path().join("omega.db"))
+        .unwrap()
+        .commit("local", &session)
+        .unwrap();
+    let invoke = |args: &[&str]| {
+        Command::new(support::binary())
+            .current_dir(dir.path())
+            .arg("sessions")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+
+    let all = invoke(&["inspect"]);
+    assert!(all.status.success());
+    let state: Value = serde_json::from_slice(&all.stdout).unwrap();
+    assert_eq!(state["runs"].as_array().unwrap().len(), 101);
+    assert_eq!(state.as_object().unwrap().len(), 3);
+    let tail = invoke(&["inspect", "--offset", "100"]);
+    let state: Value = serde_json::from_slice(&tail.stdout).unwrap();
+    assert_eq!(state["runs"].as_array().unwrap().len(), 1);
+    assert_eq!(state["runs"][0]["command"], "cmd-100");
+    let replay = invoke(&["replay"]);
+    assert_eq!(replay.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&replay.stdout).lines().count(), 102);
+    let partial = invoke(&["replay", "--limit", "1"]);
+    assert_eq!(partial.status.code(), Some(1));
+    assert_eq!(partial.stdout, b"{\"Started\":\"q\"}\n");
+    for action in ["inspect", "replay"] {
+        assert_eq!(invoke(&[action, "--limit", "0"]).status.code(), Some(2));
     }
 }

@@ -602,7 +602,7 @@ dependencies = [
 
 [[package]]
 name = "omega"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "omega-core",
  "omega-runtime",
@@ -610,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "omega-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -619,7 +619,7 @@ dependencies = [
 
 [[package]]
 name = "omega-rc-host"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "omega",
  "omega-sqlite",
@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "omega-runtime"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "cap-std",
@@ -642,13 +642,15 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-util",
+ "tracing",
  "uuid",
 ]
 
 [[package]]
 name = "omega-sqlite"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
+ "omega-core",
  "omega-runtime",
  "rusqlite",
  "serde",
@@ -1042,6 +1044,34 @@ dependencies = [
  "pin-project-lite",
  "tokio",
 ]
+
+[[package]]
+name = "tracing"
+version = "0.1.45"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
+dependencies = [
+ "pin-project-lite",
+ "tracing-attributes",
+ "tracing-core",
+]
+
+[[package]]
+name = "tracing-attributes"
+version = "0.1.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "tracing-core"
+version = "0.1.37"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "typenum"

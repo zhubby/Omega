@@ -7,7 +7,11 @@ use rmcp::{
 };
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::{
+    collections::HashSet,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use tokio::{process::Command, time::timeout};
 
 const LIMIT: Duration = Duration::from_secs(30);
@@ -25,6 +29,7 @@ struct Remote {
 
 impl Mcp {
     pub async fn connect(namespace: &str, program: &str, args: &[&str]) -> Result<Self, String> {
+        tracing::info!(target: "omega::mcp", namespace = %omega::redact_identifier(namespace), "mcp_connect_started");
         if namespace.is_empty()
             || !namespace
                 .bytes()
@@ -62,6 +67,7 @@ impl Mcp {
             .await
             .map_err(|_| "MCP list timeout")?
             .map_err(|error| error.to_string())?;
+        tracing::info!(target: "omega::mcp", namespace = %omega::redact_identifier(namespace), tool_count = catalog.len(), "mcp_catalog_loaded");
         let mut names = HashSet::new();
         let mut tools = vec![];
         for tool in catalog {
@@ -112,6 +118,8 @@ impl Executor for Remote {
         action: AuthorizedAction,
         cancel: CancellationToken,
     ) -> Result<Value, String> {
+        let started = Instant::now();
+        tracing::debug!(target: "omega::mcp", tool = %omega::redact_identifier(&self.tool.name), "mcp_call_started");
         let work = async {
             let tools = self
                 .client
@@ -143,6 +151,11 @@ impl Executor for Remote {
                 None => serde_json::to_value(result.content).map_err(|error| error.to_string()),
             }
         };
-        tokio::select! {_=cancel.cancelled()=>Err("cancelled".into()),result=timeout(self.call_timeout,work)=>result.map_err(|_|"MCP timeout")?}
+        let result = tokio::select! {
+            _ = cancel.cancelled() => Err("cancelled".into()),
+            result = timeout(self.call_timeout, work) => result.unwrap_or_else(|_| Err("MCP timeout".into())),
+        };
+        tracing::debug!(target: "omega::mcp", tool = %omega::redact_identifier(&self.tool.name), ok = result.is_ok(), elapsed_ms = started.elapsed().as_millis() as u64, "mcp_call_finished");
+        result
     }
 }

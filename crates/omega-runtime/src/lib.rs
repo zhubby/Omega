@@ -2,6 +2,7 @@ mod coding;
 mod context;
 mod engineering;
 mod environment;
+mod observability;
 mod ports;
 mod skills;
 mod store;
@@ -12,6 +13,7 @@ pub use coding::*;
 pub use context::*;
 pub use engineering::*;
 pub use environment::*;
+pub use observability::redact_identifier;
 pub use ports::*;
 pub use skills::*;
 pub use store::*;
@@ -20,7 +22,13 @@ pub use tokio_util::sync::CancellationToken;
 
 use futures::{FutureExt, StreamExt};
 use omega_core::*;
-use std::{collections::BTreeMap, panic::AssertUnwindSafe, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    panic::AssertUnwindSafe,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tracing::Instrument;
 
 struct Registered {
     spec: ToolSpec,
@@ -280,10 +288,21 @@ impl Runtime {
             ),
         });
         snapshot.revision = snapshot.revision.checked_add(1).ok_or(Error::Storage)?;
-        self.0.config.store.commit_latest(session, &snapshot)
+        self.0.config.store.commit_latest(session, &snapshot)?;
+        drop(handles);
+        tracing::info!(target: "omega::runtime", session = %redact_identifier(session),
+            call_id = %redact_identifier(&ticket.call.id), "stored_reconciliation_resolved");
+        Ok(())
     }
 
     pub fn start(&self, session: &str, input: &str, command: &str) -> Result<RunHandle, Error> {
+        tracing::info!(
+            target: "omega::runtime",
+            session = %redact_identifier(session),
+            command = %redact_identifier(command),
+            input_bytes = input.len(),
+            "run_start_requested"
+        );
         let host = tokio::runtime::Handle::try_current().map_err(|_| Error::NoRuntime)?;
         let mut handles = self.0.handles.lock().map_err(|_| Error::Storage)?;
         let key = (session.to_owned(), command.to_owned());
@@ -295,6 +314,8 @@ impl Runtime {
             )? {
                 return Err(Error::CommandConflict);
             }
+            drop(handles);
+            tracing::debug!(target: "omega::runtime", run_id = %redact_identifier(handle.run_id().as_str()), "run_reused");
             return Ok(handle);
         }
         let config = &self.0.config;
@@ -318,6 +339,9 @@ impl Runtime {
         let mut active = Vec::new();
         self.restore_children(&handle, &mut active)?;
         handles.insert(key, Arc::downgrade(&handle.0));
+        drop(handles);
+        tracing::info!(target: "omega::runtime", run_id = %redact_identifier(handle.run_id().as_str()),
+            session = %redact_identifier(session), command = %redact_identifier(command), active = fresh, "run_opened");
         if fresh {
             active.push(handle.clone());
         }
@@ -329,23 +353,38 @@ impl Runtime {
 
     fn launch(&self, host: &tokio::runtime::Handle, task: RunHandle) {
         let driver = self.0.clone();
-        host.spawn(async move {
-            if let Ok(Some(outcome)) = task.read(|run| run.joining.clone()) {
+        let span = tracing::info_span!(
+            target: "omega::runtime",
+            "omega_run",
+            run_id = %redact_identifier(task.run_id().as_str()),
+            session = %redact_identifier(task.session_key()),
+        );
+        host.spawn(
+            async move {
+                let started = Instant::now();
+                tracing::debug!(target: "omega::runtime", "run_driver_started");
+                let outcome = if let Ok(Some(outcome)) = task.read(|run| run.joining.clone()) {
+                    outcome
+                } else {
+                    let work = AssertUnwindSafe(driver.drive(&task)).catch_unwind();
+                    tokio::select! {
+                        biased;
+                        _ = task.cancelled() => Outcome::Cancelled,
+                        result = work => match result {
+                            Ok(Ok(outcome)) => outcome,
+                            Ok(Err(error)) => Outcome::Failed(error),
+                            Err(_) => Outcome::Failed("extension panicked".into()),
+                        }
+                    }
+                };
                 task.finish(outcome).await;
-                return;
+                // Only report the durable state, including cancellation while joining children.
+                tracing::info!(target: "omega::runtime",
+                status = task.status().as_ref().map_or("storage_error", RunStatus::as_str),
+                elapsed_ms = started.elapsed().as_millis() as u64, "run_driver_finished");
             }
-            let work = AssertUnwindSafe(driver.drive(&task)).catch_unwind();
-            let outcome = tokio::select! {
-                biased;
-                _=task.cancelled()=>Outcome::Cancelled,
-                result=work=>match result {
-                    Ok(Ok(outcome))=>outcome,
-                    Ok(Err(error))=>Outcome::Failed(error),
-                    Err(_)=>Outcome::Failed("extension panicked".into()),
-                }
-            };
-            task.finish(outcome).await;
-        });
+            .instrument(span),
+        );
     }
 }
 
@@ -453,14 +492,41 @@ impl Driver {
         };
         run.start_model(selection.report)
             .map_err(|error| error.to_string())?;
+        let started = Instant::now();
+        tracing::debug!(
+            target: "omega::runtime",
+            turns = state.turns(),
+            calls = state.calls(),
+            "model_request_started"
+        );
         let cancel = run.token();
-        with_timeout(
+        let result = with_timeout(
             self.config.model_timeout,
             &cancel,
             self.response(run, state, request, cancel.clone()),
         )
-        .await
-        .map_err(|_| "model timeout")?
+        .await;
+        let result = match result {
+            Ok(Ok(reply)) => reply,
+            Ok(Err(error)) => {
+                tracing::warn!(target: "omega::runtime",
+                    elapsed_ms = started.elapsed().as_millis() as u64, "model_request_failed");
+                return Err(error);
+            }
+            Err(_) => {
+                tracing::warn!(target: "omega::runtime",
+                    elapsed_ms = started.elapsed().as_millis() as u64, "model_request_timed_out");
+                return Err("model timeout".into());
+            }
+        };
+        tracing::debug!(
+            target: "omega::runtime",
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            text_bytes = result.text.len(),
+            tool_calls = result.calls.len(),
+            "model_request_finished"
+        );
+        Ok(result)
     }
 
     async fn response(
@@ -511,6 +577,12 @@ impl Driver {
         else {
             return Ok(Some(Err("unknown tool".into())));
         };
+        tracing::debug!(
+            target: "omega::runtime",
+            tool = %redact_identifier(&tool.spec.name),
+            call_id = %redact_identifier(&call.id),
+            "tool_request_received"
+        );
         if !tool.schema.is_valid(&call.args) {
             return Ok(Some(Err("invalid arguments".into())));
         }
@@ -523,6 +595,7 @@ impl Driver {
             else {
                 return Ok(None);
             };
+            let retry = matches!(phase, Phase::Executing(_));
             let ticket = match phase {
                 Phase::Ready => {
                     if !self.config.policy.allow(call) {
@@ -548,6 +621,12 @@ impl Driver {
                     };
                     if self.config.approval.is_some() {
                         persist(Phase::Waiting(ticket))?;
+                        tracing::info!(
+                            target: "omega::runtime",
+                            tool = %redact_identifier(&call.name),
+                            call_id = %redact_identifier(&call.id),
+                            "tool_approval_requested"
+                        );
                         continue;
                     }
                     ticket
@@ -555,13 +634,17 @@ impl Driver {
                 Phase::Waiting(ticket) => {
                     let remaining = ticket.expires.saturating_sub(now());
                     if remaining == 0 {
+                        tracing::info!(target: "omega::runtime", "approval_expired");
                         return Ok(Some(Err("approval expired".into())));
                     }
+                    let started = Instant::now();
                     let _ = tokio::time::timeout(
                         std::time::Duration::from_secs(remaining),
                         updates.changed(),
                     )
                     .await;
+                    tracing::debug!(target: "omega::runtime",
+                        elapsed_ms = started.elapsed().as_millis() as u64, "approval_wait_finished");
                     continue;
                 }
                 Phase::Decided(_, false) => return Ok(Some(Err("rejected".into()))),
@@ -580,6 +663,7 @@ impl Driver {
                 }
                 Phase::Executing(ticket) => {
                     persist(Phase::Reconcile(ticket))?;
+                    tracing::warn!(target: "omega::runtime", reason = "interrupted", call_id = %redact_identifier(&call.id), "tool_execution_requires_reconciliation");
                     continue;
                 }
                 Phase::Reconcile(_) => {
@@ -595,6 +679,13 @@ impl Driver {
                 return Ok(Some(Err("authorization expired or revoked".into())));
             }
             persist(Phase::Executing(ticket.clone()))?;
+            let started = Instant::now();
+            tracing::info!(
+                target: "omega::runtime",
+                tool = %redact_identifier(&call.name),
+                call_id = %redact_identifier(&call.id),
+                retry, "tool_execution_started"
+            );
             let cancel = run.token();
             let work = async {
                 let action =
@@ -608,11 +699,45 @@ impl Driver {
                 .catch_unwind()
                 .await;
             match attempt {
-                Ok(Ok(Some(result))) => return Ok(Some(result)),
-                Ok(Err(_)) if ticket.replay_safe => return Ok(Some(Err("tool timeout".into()))),
+                Ok(Ok(Some(result))) => {
+                    tracing::info!(
+                        target: "omega::runtime",
+                        tool = %redact_identifier(&call.name),
+                        call_id = %redact_identifier(&call.id),
+                        ok = result.is_ok(),
+                        elapsed_ms = started.elapsed().as_millis() as u64,
+                        "tool_execution_finished"
+                    );
+                    return Ok(Some(result));
+                }
+                Ok(Err(_)) if ticket.replay_safe => {
+                    tracing::warn!(
+                        target: "omega::runtime",
+                        tool = %redact_identifier(&call.name),
+                        call_id = %redact_identifier(&call.id),
+                        elapsed_ms = started.elapsed().as_millis() as u64,
+                        "tool_execution_timed_out"
+                    );
+                    return Ok(Some(Err("tool timeout".into())));
+                }
                 // A panic, uncertain error or timed-out write may have left an
                 // external effect. Keep the same ticket for host verification.
-                _ => persist(Phase::Reconcile(ticket))?,
+                uncertain => {
+                    let reason = match uncertain {
+                        Err(_) => "panic",
+                        Ok(Err(_)) => "timeout",
+                        Ok(Ok(_)) => "uncertain",
+                    };
+                    persist(Phase::Reconcile(ticket))?;
+                    tracing::warn!(
+                        target: "omega::runtime",
+                        reason,
+                        tool = %redact_identifier(&call.name),
+                        call_id = %redact_identifier(&call.id),
+                        elapsed_ms = started.elapsed().as_millis() as u64,
+                        "tool_execution_requires_reconciliation"
+                    );
+                }
             }
         }
     }

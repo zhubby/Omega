@@ -1,9 +1,25 @@
-use omega_runtime::{Error, Record, RunStore, Session};
+use omega_core::Event;
+use omega_runtime::{Error, Record, RunStore, Session, SessionPage};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use std::{path::Path, sync::Mutex};
 
 pub const SNAPSHOT_VERSION: u32 = 3;
 const MIN_SUPPORTED_SNAPSHOT_VERSION: u32 = 1;
+
+/// Events at an absolute cursor across all commands in a session.
+pub struct EventPage {
+    pub revision: i64,
+    pub events: Vec<Event>,
+    pub next_cursor: usize,
+    pub has_more: bool,
+}
+
+/// The current command and count of all committed events at one revision.
+pub struct SessionSummary {
+    pub revision: i64,
+    pub latest: Option<Record>,
+    pub event_count: usize,
+}
 
 pub struct SqliteStore(Mutex<Connection>);
 impl SqliteStore {
@@ -17,6 +33,145 @@ impl SqliteStore {
             .map_err(|_| Error::Storage)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| Error::Storage)
+    }
+
+    /// Read the latest command, or a single command by ID. A missing command
+    /// yields an empty page at the end of the session.
+    pub fn command(&self, key: &str, id: Option<&str>) -> Result<SessionPage, Error> {
+        let db = self.0.lock().map_err(|_| Error::Storage)?;
+        let Some(row) = read_row(&db, key)? else {
+            return Session::default().into_page(0, 1);
+        };
+        if row.version < SNAPSHOT_VERSION {
+            let session = row.legacy()?;
+            session.recovery_state()?;
+            let offset = match id {
+                Some(id) => session
+                    .runs
+                    .iter()
+                    .position(|run| run.command == id)
+                    .unwrap_or(session.runs.len()),
+                None => session.runs.len().saturating_sub(1),
+            };
+            return session.into_page(offset, 1);
+        }
+        let head = row.head()?;
+        let mut offset = head.archived;
+        if let Some(id) = id {
+            let mut query = db
+                .prepare(
+                    "SELECT ordinal FROM session_runs WHERE session_id=?1
+                 AND json_extract(body, '$.command')=?2 LIMIT 2",
+                )
+                .map_err(|_| Error::Storage)?;
+            let mut matches = query.query([key, id]).map_err(|_| Error::Storage)?;
+            let latest = head.runs.first().is_some_and(|run| run.command == id);
+            if let Some(row) = matches.next().map_err(|_| Error::Storage)? {
+                offset = read_count(row, 0)?;
+                if latest
+                    || offset >= head.archived
+                    || matches.next().map_err(|_| Error::Storage)?.is_some()
+                {
+                    return Err(Error::Storage);
+                }
+            } else if !latest {
+                offset += head.runs.len();
+            }
+        }
+        head.page(&db, key, offset, 1)
+    }
+
+    /// Count events without decoding archived commands into Rust values.
+    pub fn summary(&self, key: &str) -> Result<Option<SessionSummary>, Error> {
+        let db = self.0.lock().map_err(|_| Error::Storage)?;
+        let Some(row) = read_row(&db, key)? else {
+            return Ok(None);
+        };
+        let (mut runs, event_count) = if row.version < SNAPSHOT_VERSION {
+            let session = row.legacy()?;
+            session.recovery_state()?;
+            let count = session.runs.iter().map(|run| run.events.len()).sum();
+            (session.runs, count)
+        } else {
+            let head = row.head()?;
+            let mut count = 0usize;
+            for_each_archive_length(&db, key, head.archived, |_, len| {
+                count = count.checked_add(len).ok_or(Error::Storage)?;
+                Ok(true)
+            })?;
+            let offset = head.archived;
+            let page = head.page(&db, key, offset, 1)?;
+            let latest = page.runs.first().map_or(0, |run| run.events.len());
+            (page.runs, count.checked_add(latest).ok_or(Error::Storage)?)
+        };
+        Ok(Some(SessionSummary {
+            revision: row.revision,
+            latest: runs.pop(),
+            event_count,
+        }))
+    }
+
+    /// Only deserialize commands intersecting the requested event window.
+    /// The cursor may equal the event count, but cannot exceed it.
+    pub fn event_page(
+        &self,
+        key: &str,
+        cursor: usize,
+        limit: usize,
+    ) -> Result<Option<EventPage>, Error> {
+        if limit == 0 {
+            return Err(Error::Cursor);
+        }
+        let db = self.0.lock().map_err(|_| Error::Storage)?;
+        let Some(row) = read_row(&db, key)? else {
+            return Ok(None);
+        };
+        let (runs, skip, more_runs) = if row.version < SNAPSHOT_VERSION {
+            let session = row.legacy()?;
+            session.recovery_state()?;
+            if cursor
+                > session
+                    .runs
+                    .iter()
+                    .map(|run| run.events.len())
+                    .sum::<usize>()
+            {
+                return Err(Error::Cursor);
+            }
+            (session.runs, cursor, false)
+        } else {
+            let head = row.head()?;
+            let mut start = 0;
+            let mut end = 0;
+            let mut scanned = 0usize;
+            let mut skip = cursor;
+            let stop = cursor.saturating_add(limit);
+            for_each_archive_length(&db, key, head.archived, |ordinal, len| {
+                scanned = scanned.checked_add(len).ok_or(Error::Storage)?;
+                end = ordinal + 1;
+                if scanned <= cursor {
+                    start = end;
+                    skip = cursor - scanned;
+                }
+                Ok(scanned < stop)
+            })?;
+            if scanned < stop {
+                end += head.runs.len();
+            }
+            let page = head.page(&db, key, start, (end - start).max(1))?;
+            if skip > page.runs.first().map_or(0, |run| run.events.len()) {
+                return Err(Error::Cursor);
+            }
+            (page.runs, skip, page.has_more)
+        };
+        let mut iter = runs.into_iter().flat_map(|run| run.events).skip(skip);
+        let events: Vec<_> = iter.by_ref().take(limit).collect();
+        Ok(Some(EventPage {
+            revision: row.revision,
+            next_cursor: cursor.checked_add(events.len()).ok_or(Error::Cursor)?,
+            events,
+            has_more: more_runs || iter.next().is_some(),
+        }))
     }
 
     pub fn open(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
@@ -127,6 +282,14 @@ struct Snapshot {
 }
 
 impl Snapshot {
+    fn legacy(&self) -> Result<Session, Error> {
+        let session: Session = serde_json::from_str(&self.body).map_err(|_| Error::Storage)?;
+        if session.revision != self.revision {
+            return Err(Error::Storage);
+        }
+        Ok(session)
+    }
+
     fn head(&self) -> Result<Head<Vec<Record>>, Error> {
         let head: Head<Vec<Record>> =
             serde_json::from_str(&self.body).map_err(|_| Error::Storage)?;
@@ -178,6 +341,101 @@ fn archive(db: &Connection, key: &str, ordinal: usize, run: &Record) -> Result<(
     Ok(())
 }
 
+fn read_count(row: &rusqlite::Row<'_>, index: usize) -> Result<usize, Error> {
+    usize::try_from(row.get::<_, i64>(index).map_err(|_| Error::Storage)?)
+        .map_err(|_| Error::Storage)
+}
+
+// The primary key supplies ordinal order. Stop as soon as the requested
+// window is covered, without materializing skipped command bodies.
+fn for_each_archive_length(
+    db: &Connection,
+    key: &str,
+    archived: usize,
+    mut visit: impl FnMut(usize, usize) -> Result<bool, Error>,
+) -> Result<(), Error> {
+    let mut statement = db
+        .prepare(
+            "SELECT ordinal, json_array_length(body, '$.events')
+         FROM session_runs WHERE session_id=?1 ORDER BY ordinal",
+        )
+        .map_err(|_| Error::Storage)?;
+    let mut rows = statement.query([key]).map_err(|_| Error::Storage)?;
+    let mut expected = 0;
+    while let Some(row) = rows.next().map_err(|_| Error::Storage)? {
+        let ordinal: usize = read_count(row, 0)?;
+        let len: usize = read_count(row, 1)?;
+        if ordinal != expected || ordinal >= archived || len == 0 {
+            return Err(Error::Storage);
+        }
+        if !visit(ordinal, len)? {
+            return Ok(());
+        }
+        expected += 1;
+    }
+    if expected != archived {
+        return Err(Error::Storage);
+    }
+    Ok(())
+}
+
+impl Head<Vec<Record>> {
+    fn page(
+        self,
+        db: &Connection,
+        key: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<SessionPage, Error> {
+        let total = self.archived + self.runs.len();
+        let end = offset.saturating_add(limit).min(total);
+        let mut runs = Vec::new();
+        if offset < self.archived {
+            let archive_end = end.min(self.archived);
+            let mut statement = db
+                .prepare(
+                    "SELECT ordinal,body FROM session_runs
+                 WHERE session_id=?1 AND ordinal>=?2 AND ordinal<?3 ORDER BY ordinal",
+                )
+                .map_err(|_| Error::Storage)?;
+            let mut rows = statement
+                .query(params![
+                    key,
+                    i64::try_from(offset).map_err(|_| Error::Storage)?,
+                    i64::try_from(archive_end).map_err(|_| Error::Storage)?
+                ])
+                .map_err(|_| Error::Storage)?;
+            while let Some(row) = rows.next().map_err(|_| Error::Storage)? {
+                let ordinal: usize = read_count(row, 0)?;
+                if ordinal != offset + runs.len() {
+                    return Err(Error::Storage);
+                }
+                let body = row
+                    .get_ref(1)
+                    .map_err(|_| Error::Storage)?
+                    .as_str()
+                    .map_err(|_| Error::Storage)?;
+                runs.push(serde_json::from_str(body).map_err(|_| Error::Storage)?);
+            }
+            if runs.len() != archive_end - offset {
+                return Err(Error::Storage);
+            }
+        }
+        if offset < total && end > self.archived {
+            runs.extend(self.runs);
+        }
+        let page = SessionPage {
+            revision: self.revision,
+            offset,
+            total,
+            runs,
+            has_more: end < total,
+        };
+        page.validate()?;
+        Ok(page)
+    }
+}
+
 impl RunStore for SqliteStore {
     fn load(&self, key: &str) -> Result<Session, Error> {
         let db = self.0.lock().map_err(|_| Error::Storage)?;
@@ -185,12 +443,7 @@ impl RunStore for SqliteStore {
             return Ok(Session::default());
         };
         if row.version < SNAPSHOT_VERSION {
-            let session: Session = serde_json::from_str(&row.body).map_err(|_| Error::Storage)?;
-            return if session.revision == row.revision {
-                Ok(session)
-            } else {
-                Err(Error::Storage)
-            };
+            return row.legacy();
         }
         let head = row.head()?;
         let mut runs = Vec::new();
@@ -199,8 +452,7 @@ impl RunStore for SqliteStore {
             .map_err(|_| Error::Storage)?;
         let mut rows = statement.query([key]).map_err(|_| Error::Storage)?;
         while let Some(row) = rows.next().map_err(|_| Error::Storage)? {
-            let ordinal = usize::try_from(row.get::<_, i64>(0).map_err(|_| Error::Storage)?)
-                .map_err(|_| Error::Storage)?;
+            let ordinal: usize = read_count(row, 0)?;
             if ordinal != runs.len() || ordinal >= head.archived {
                 return Err(Error::Storage);
             }
@@ -225,5 +477,19 @@ impl RunStore for SqliteStore {
     }
     fn commit_latest(&self, key: &str, next: &Session) -> Result<(), Error> {
         self.save(key, next, true)
+    }
+
+    fn page(&self, key: &str, offset: usize, limit: usize) -> Result<SessionPage, Error> {
+        if limit == 0 {
+            return Err(Error::Cursor);
+        }
+        let db = self.0.lock().map_err(|_| Error::Storage)?;
+        let Some(row) = read_row(&db, key)? else {
+            return Session::default().into_page(offset, limit);
+        };
+        if row.version < SNAPSHOT_VERSION {
+            return row.legacy()?.into_page(offset, limit);
+        }
+        row.head()?.page(&db, key, offset, limit)
     }
 }

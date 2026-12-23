@@ -113,7 +113,9 @@ with tempfile.TemporaryDirectory() as folder:
     root = Path(folder).resolve()
     (root / 'note.txt').write_text('NOTE_CONTENT')
     params = dict(cwd=str(root), mcpServers=[])
+    trace_path = root / 'timeout.jsonl'
     process = subprocess.Popen([sys.argv[1], '--db', str(root / 'timeout.db'),
+                                '--trace-file', str(trace_path),
                                 '--endpoint', f'http://127.0.0.1:{server.server_port}',
                                 '--model-timeout', '1', '--tool-timeout', '2'],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
@@ -134,6 +136,17 @@ with tempfile.TemporaryDirectory() as folder:
         process.stdin.close()
         process.wait(timeout=5)
         assert process.returncode == 0
+
+    trace = trace_path.read_text()
+    for private in (session, str(root), '127.0.0.1', 'stall', 'incomplete'):
+        assert private not in trace, private
+    entries = [json.loads(line) for line in trace.splitlines()]
+    events = {entry['fields']['message']: entry for entry in entries}
+    run_id = events['run_opened']['fields']['run_id']
+    for name in ('provider_request_started', 'model_request_timed_out', 'run_driver_finished'):
+        assert events[name]['span']['run_id'] == run_id, events[name]
+    assert events['model_request_timed_out']['fields']['elapsed_ms'] > 0
+    assert events['run_driver_finished']['fields']['status'] == 'failed'
 
     for attempt in range(3):
         process = subprocess.Popen([sys.argv[1], '--db', str(root / 'sessions.db'), '--workspace-root', str(root),
@@ -172,7 +185,16 @@ with tempfile.TemporaryDirectory() as folder:
                 send('session/events', dict(sessionId=session, cwd=str(root), cursor=first_page['nextCursor'], limit=128), 16)
                 second_page = until(16)[0]
                 assert not second_page['hasMore']
-                assert first_page['events'] + second_page['events']
+                expected_events = first_page['events'] + second_page['events']
+                assert len(expected_events) == restarted_status['eventCount'] == second_page['nextCursor']
+                boundary = len(completed_events['events'])
+                send('session/events', dict(sessionId=session, cwd=str(root), cursor=boundary - 1, limit=2), 1102)
+                crossing = until(1102)[0]
+                assert crossing['events'] == expected_events[boundary - 1:boundary + 1]
+                assert 'Ended' in crossing['events'][0] and 'Started' in crossing['events'][1]
+                assert crossing['nextCursor'] == boundary + 1 and crossing['hasMore']
+                send('session/events', dict(sessionId=session, cwd=str(root), cursor=len(expected_events)), 1103)
+                assert until(1103)[0] == {'events': [], 'nextCursor': len(expected_events), 'hasMore': False}
                 send('session/load', dict(params, cwd=str(root / 'other'), sessionId=session), 12)
                 assert 'error' in read()
                 send('session/load', dict(params, sessionId=session), 9)

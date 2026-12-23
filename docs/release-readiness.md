@@ -2,11 +2,24 @@
 
 ## 当前状态
 
-当前工作区版本为 `0.2.0`。M19 至 M22 的验收记录对应 `0.1.0`。GitHub Actions 配置覆盖 Linux x86_64 与 macOS arm64。门禁通过不等于已发布 RC 或正式版，也不代表生产环境、真实云模型或所有操作系统已验证。
+当前工作区版本为 `0.2.1`。M19 至 M22 的验收记录对应 `0.1.0`。GitHub Actions 配置覆盖 Linux x86_64 与 macOS arm64。门禁通过不等于已发布 RC 或正式版，也不代表生产环境、真实云模型或所有操作系统已验证。
 
 M20 在此基础上提供[独立源码与产物宿主演练](rc-acceptance.md)，由 `sh scripts/rc-check.sh` 生成分阶段报告。该入口补上交付预检证据，但仍不等同于公开发布或真实供应商验收。
 
 M21 增加[源码与二进制分发演练](distribution-acceptance.md)，冻结 Darwin arm64 本地交付范围和实际工具基线，验证打包、解包后的源码与宿主。许可证与公开分发渠道仍未决，不承诺 MSRV、其他平台或 crates.io 安装。
+
+## v0.2.1 可观测性、分页与故障注入
+
+CLI 和 ACP 通过 `--trace-file` 启用结构化日志。默认门禁验证日志脱敏、并发任务隔离、审批恢复、模型超时和分页边界。SQLite 故障注入覆盖归档损坏、归档缺口、跨进程独占锁竞争、工具派发前与写入后的提交失败，以及取消与超时竞争。
+
+以下命令单独运行 10,000 条命令的长会话压力测试。测试会重开数据库、按每页 127 条核对全部命令、校验末尾事件，并验证首条命令回放没有触发模型调用。
+
+```sh
+cargo test --release --offline --locked -p omega-sqlite --test fault_injection \
+  ten_thousand_commands_survive_reopen_and_replay -- --ignored --nocapture
+```
+
+分页 API 和 CLI 示例见 [Storage and Compatibility](guide/storage.md)。这些测试不替代真实模型、ACP 客户端、跨平台和发布决策验收。
 
 ## v0.2.0 长会话与恢复验证
 

@@ -20,6 +20,9 @@ use uuid::Uuid;
 
 #[derive(Parser)]
 struct Options {
+    /// Write redacted JSON Lines diagnostics to a new file.
+    #[arg(long, global = true, value_name = "PATH")]
+    trace_file: Option<PathBuf>,
     #[arg(long, default_value = "http://127.0.0.1:18991")]
     endpoint: String,
     #[arg(long, default_value = "qwen3")]
@@ -84,6 +87,10 @@ struct Agent {
 
 type Failure = (AcpErrorCode, &'static str);
 const INVALID: Failure = (AcpErrorCode::InvalidParams, "Invalid params");
+const SESSION_NOT_FOUND: Failure = (
+    AcpErrorCode::SessionNotFound,
+    "Session not found for this directory",
+);
 const STORAGE: Failure = (AcpErrorCode::StorageFailure, "Session storage failure");
 const BUSY: Failure = (AcpErrorCode::SessionBusy, "Session busy");
 const RECONCILE: Failure = (
@@ -175,26 +182,18 @@ impl Agent {
         Ok((key, id, cwd))
     }
 
-    fn history(&self, params: &Value) -> Result<(Session, String), Failure> {
-        let (key, id, _) = self.session_key(params)?;
-        let history = self.store.load(&key).map_err(|_| STORAGE)?;
-        if history.revision == 0 {
-            return Err((
-                AcpErrorCode::SessionNotFound,
-                "Session not found for this directory",
-            ));
-        }
-        Ok((history, id))
-    }
-
     fn status(&self, params: &Value) -> Result<Value, Failure> {
-        let (history, id) = self.history(params)?;
-        let event_count: usize = history.runs.iter().map(|record| record.events.len()).sum();
-        let Some(record) = history.runs.last() else {
+        let (key, id, _) = self.session_key(params)?;
+        let summary = self
+            .store
+            .summary(&key)
+            .map_err(|_| STORAGE)?
+            .ok_or(SESSION_NOT_FOUND)?;
+        let Some(record) = summary.latest else {
             return Ok(json!({
                 "sessionId": id,
-                "revision": history.revision,
-                "eventCount": event_count,
+                "revision": summary.revision,
+                "eventCount": summary.event_count,
                 "phase": "idle",
                 "terminal": false,
                 "unresolvedWrite": false,
@@ -203,8 +202,8 @@ impl Agent {
         let terminal = matches!(record.events.last(), Some(Event::Ended(_)));
         Ok(json!({
             "sessionId": id,
-            "revision": history.revision,
-            "eventCount": event_count,
+            "revision": summary.revision,
+            "eventCount": summary.event_count,
             "phase": phase_name(&record.phase),
             "terminal": terminal,
             "unresolvedWrite": !terminal && unresolved_write(&record.phase),
@@ -214,38 +213,40 @@ impl Agent {
     }
 
     fn events(&self, params: &Value) -> Result<Value, Failure> {
-        let (history, _) = self.history(params)?;
-        let event_count: usize = history.runs.iter().map(|record| record.events.len()).sum();
+        let (key, _, _) = self.session_key(params)?;
         let parameter = |key: &str, default: usize| match params.get(key) {
             Some(value) => usize::try_from(value.as_u64().ok_or(INVALID)?).map_err(|_| INVALID),
             None => Ok(default),
         };
         let cursor = parameter("cursor", 0)?;
         let limit = parameter("limit", 64)?;
-        if !(1..=128).contains(&limit) || cursor > event_count {
+        if !(1..=128).contains(&limit) {
             return Err(INVALID);
         }
-        let end = cursor.saturating_add(limit).min(event_count);
-        let events = history
-            .runs
-            .iter()
-            .flat_map(|record| &record.events)
-            .skip(cursor)
-            .take(limit)
-            .map(|event| serde_json::to_value(event).map_err(|_| STORAGE))
-            .collect::<Result<Vec<_>, _>>()?;
+        let page = self
+            .store
+            .event_page(&key, cursor, limit)
+            .map_err(|err| match err {
+                Error::Cursor => INVALID,
+                _ => STORAGE,
+            })?
+            .ok_or(SESSION_NOT_FOUND)?;
         Ok(json!({
-            "events": events,
-            "nextCursor": end,
-            "hasMore": end < event_count,
+            "events": page.events,
+            "nextCursor": page.next_cursor,
+            "hasMore": page.has_more,
         }))
     }
 
     fn subtasks(&self, params: &Value) -> Result<Value, Failure> {
-        let (history, id) = self.history(params)?;
+        let (key, id, _) = self.session_key(params)?;
+        let history = self.store.command(&key, None).map_err(|_| STORAGE)?;
+        if history.revision == 0 {
+            return Err(SESSION_NOT_FOUND);
+        }
         let root = history
             .runs
-            .last()
+            .first()
             .map(Record::subtask_report)
             .transpose()
             .map_err(|_| STORAGE)?;
@@ -287,10 +288,7 @@ impl Agent {
         let key = serde_json::to_string(&("acp-v1", &id, &cwd)).map_err(|_| INVALID)?;
         let mut history = self.store.load(&key).map_err(|_| STORAGE)?;
         if load && history.revision == 0 {
-            return Err((
-                AcpErrorCode::SessionNotFound,
-                "Session not found for this directory",
-            ));
+            return Err(SESSION_NOT_FOUND);
         }
         if load
             && history
@@ -471,6 +469,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         SqliteStore::open(&options.db)?
     });
+    if let Some(path) = &options.trace_file {
+        omega_protocol::init_trace_file(path)?;
+    }
     if let Some(command) = &options.command {
         return recovery::run(&options, store, command);
     }

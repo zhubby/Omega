@@ -10,7 +10,7 @@ use rig_core::{
     providers::{anthropic::wire::AnthropicConfig, openai::wire::OpenAIConfig},
     streaming::{Item, StreamEvent},
 };
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc, time::Instant};
 
 #[derive(Debug, Clone, Copy)]
 pub enum Protocol {
@@ -90,6 +90,8 @@ impl RigModel {
     }
     fn generate(self, input: ModelRequest) -> ModelStream {
         Box::pin(async_stream::try_stream! {
+            let started = Instant::now();
+            tracing::debug!(target: "omega::model", protocol = ?self.protocol(), "provider_request_started");
             let request = request(input)?;
             let client = rig_reqwest::shared();
             let mut response = match self.backend {
@@ -131,8 +133,16 @@ impl RigModel {
                     args: call.function.arguments.clone().into(),
                 });
             }
+            tracing::debug!(target: "omega::model", elapsed_ms = started.elapsed().as_millis() as u64, "provider_request_finished");
             yield Frame::Done;
         })
+    }
+
+    fn protocol(&self) -> Protocol {
+        match &self.backend {
+            Backend::Chat(_) => Protocol::Chat,
+            Backend::Messages(_) => Protocol::Messages,
+        }
     }
 }
 impl Model for RigModel {

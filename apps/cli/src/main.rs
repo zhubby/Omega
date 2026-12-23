@@ -4,7 +4,7 @@ use omega_mcp::Mcp;
 use omega_protocol::CliExitCode;
 use omega_rig::{Protocol, RigModel};
 use omega_sqlite::SqliteStore;
-use std::{path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
+use std::{num::NonZeroUsize, path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
 
 type CliResult<T> = Result<T, Box<dyn std::error::Error>>;
 
@@ -15,6 +15,9 @@ type CliResult<T> = Result<T, Box<dyn std::error::Error>>;
     about = "Run or resume an Omega command. Pending decisions exit with code 20."
 )]
 struct Options {
+    /// Write redacted JSON Lines diagnostics to a new file.
+    #[arg(long, global = true, value_name = "PATH")]
+    trace_file: Option<PathBuf>,
     #[command(subcommand)]
     command: Option<Command>,
     #[arg(required_unless_present = "list_skills", requires = "id")]
@@ -47,9 +50,23 @@ enum Sessions {
     /// Print an array of stored session IDs.
     List,
     /// Show the revision and command states without conversation content.
-    Inspect,
+    Inspect {
+        /// Number of command records to skip.
+        #[arg(long)]
+        offset: Option<usize>,
+        /// Maximum number of command records to return.
+        #[arg(long)]
+        limit: Option<NonZeroUsize>,
+    },
     /// Print saved events for a command, defaulting to the latest.
-    Replay,
+    Replay {
+        /// Number of events to skip in the selected command.
+        #[arg(long)]
+        offset: Option<usize>,
+        /// Maximum number of events to print.
+        #[arg(long)]
+        limit: Option<NonZeroUsize>,
+    },
     /// Print the complete session snapshot as JSON. May contain sensitive data.
     Export,
     /// Resume an existing command using its saved input and original settings.
@@ -98,8 +115,8 @@ fn outcome_code(outcome: &Outcome) -> ExitCode {
     }
 }
 
-fn replay(record: &Record) -> CliResult<ExitCode> {
-    for event in &record.events {
+fn replay(record: &Record, offset: usize, limit: usize) -> CliResult<ExitCode> {
+    for event in record.events.iter().skip(offset).take(limit) {
         println!("{}", serde_json::to_string(event)?);
     }
     if let Some(Event::Ended(outcome)) = record.events.last() {
@@ -132,7 +149,7 @@ async fn sessions(
     id: Option<&str>,
     run: RunOptions,
 ) -> CliResult<ExitCode> {
-    if id.is_some() && !matches!(command, Sessions::Replay | Sessions::Resume) {
+    if id.is_some() && !matches!(command, Sessions::Replay { .. } | Sessions::Resume) {
         return Err("--id applies only to sessions replay and resume".into());
     }
     if !matches!(command, Sessions::Resume)
@@ -144,30 +161,70 @@ async fn sessions(
         println!("{}", serde_json::to_string(&store.session_keys()?)?);
         return Ok(ExitCode::SUCCESS);
     }
-    let saved = store.load(session)?;
-    if saved.revision == 0 {
-        return Err("session not found".into());
+    if let Sessions::Replay { offset, limit } = command {
+        let page = store.command(session, id)?;
+        if page.revision == 0 {
+            return Err("session not found".into());
+        }
+        let record = page.runs.first().ok_or("command not found")?;
+        return replay(
+            record,
+            offset.unwrap_or_default(),
+            limit.map_or(usize::MAX, NonZeroUsize::get),
+        );
     }
-    saved.recovery_state()?;
-    match command {
-        Sessions::List => unreachable!(),
-        Sessions::Inspect => {
-            let runs = saved.runs.iter().map(|record| {
+    if let Sessions::Inspect { offset, limit } = command {
+        let paged = offset.is_some() || limit.is_some();
+        let page = if paged {
+            store.page(
+                session,
+                offset.unwrap_or_default(),
+                limit.map_or(usize::MAX, NonZeroUsize::get),
+            )?
+        } else {
+            store.load(session)?.into_page(0, usize::MAX)?
+        };
+        if page.revision == 0 {
+            return Err("session not found".into());
+        }
+        let runs = page
+            .runs
+            .iter()
+            .map(|record| {
                 let status = match record.events.last() {
                     Some(Event::Ended(Outcome::Completed(_))) => "completed",
                     Some(Event::Ended(Outcome::Failed(_))) => "failed",
                     Some(Event::Ended(Outcome::Cancelled)) => "cancelled",
                     _ => record.phase.as_str(),
                 };
-                serde_json::json!({"command": record.command, "status": status, "events": record.events.len()})
-            }).collect::<Vec<_>>();
-            println!(
-                "{}",
-                serde_json::json!({"session":session, "revision":saved.revision, "runs":runs})
-            );
+                serde_json::json!({
+                    "command": record.command,
+                    "status": status,
+                    "events": record.events.len()
+                })
+            })
+            .collect::<Vec<_>>();
+        let mut result = serde_json::json!({
+            "session": session,
+            "revision": page.revision,
+            "runs": runs
+        });
+        if paged {
+            result["offset"] = page.offset.into();
+            result["total"] = page.total.into();
+            result["hasMore"] = page.has_more.into();
         }
+        println!("{result}");
+        return Ok(ExitCode::SUCCESS);
+    }
+    let saved = store.load(session)?;
+    if saved.revision == 0 {
+        return Err("session not found".into());
+    }
+    saved.recovery_state()?;
+    match command {
+        Sessions::List | Sessions::Inspect { .. } | Sessions::Replay { .. } => unreachable!(),
         Sessions::Export => println!("{}", serde_json::to_string(&saved)?),
-        Sessions::Replay => return replay(saved_command(&saved, id)?),
         Sessions::Resume => {
             let record = saved_command(&saved, id)?;
             let Some(Event::Started(prompt)) = record.events.first() else {
@@ -190,6 +247,9 @@ async fn main() -> CliResult<ExitCode> {
                 return Err("session commands do not accept a prompt or --list-skills".into());
             }
             let store = Arc::new(SqliteStore::open_existing(&options.db)?);
+            if let Some(path) = &options.trace_file {
+                omega_protocol::init_trace_file(path)?;
+            }
             return sessions(
                 store,
                 &options.session,
@@ -225,6 +285,9 @@ async fn main() -> CliResult<ExitCode> {
     let prompt = options.prompt.ok_or("missing prompt")?;
     let id = options.id.ok_or("missing command id")?;
     let store = Arc::new(SqliteStore::open(&options.db)?);
+    if let Some(path) = &options.trace_file {
+        omega_protocol::init_trace_file(path)?;
+    }
     let saved = store.load(&options.session)?;
     saved.recovery_state()?;
     let record = saved.runs.iter().find(|record| record.command == id);
@@ -244,7 +307,7 @@ async fn execute(
             return Err(Error::CommandConflict.into());
         }
         if matches!(record.events.last(), Some(Event::Ended(_))) {
-            return replay(record);
+            return replay(record, 0, usize::MAX);
         }
     }
     let protocol = if options.messages {

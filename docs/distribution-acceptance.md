@@ -4,7 +4,7 @@
 
 文末的 M21 演练记录对应历史版本 `0.1.0`。新版产物需在目标平台重新构建和验证。
 
-当前策略为 `scripts/release-policy.json`：产品 `0.2.0`，目标 Darwin arm64；交付源码包与 CLI/ACP 二进制演练包，SDK 通过源码 path crate 消费。Rust/Cargo 1.98.1、Python 3.15.2 是实际验收基线，不是 MSRV 承诺。策略不批准许可证、公开分发或 registry 发布，不增加生产功能。
+当前策略为 `scripts/release-policy.json`：产品 `0.2.1`，目标 Darwin arm64；交付源码包与 CLI/ACP 二进制演练包，SDK 通过源码 path crate 消费。Rust/Cargo 1.98.1、Python 3.15.2 是实际验收基线，不是 MSRV 承诺。策略不批准许可证、公开分发或 registry 发布，不增加生产功能。
 
 ## 运行
 
@@ -25,8 +25,8 @@ sh scripts/dist-check.sh --rc /tmp/omega-new-rc --output /tmp/omega-new-dist --t
 
 生成两个 tar.gz：
 
-- `omega-0.2.0-source.tar.gz`：`source/` 中逐文件保留该 RC 快照。
-- `omega-0.2.0-darwin-arm64.tar.gz`：只含 `bin/omega`、`bin/omega-acp` 与交付元数据；不交付 SDK 验收程序。
+- `omega-0.2.1-source.tar.gz`：`source/` 中逐文件保留该 RC 快照。
+- `omega-0.2.1-darwin-arm64.tar.gz`：只含 `bin/omega`、`bin/omega-acp` 与交付元数据；不交付 SDK 验收程序。
 
 两者均有 `BUILD-INFO.json`、`GUIDE.md` 和 `BUNDLE-MANIFEST.json`；记录相对路径、字节数、SHA-256、执行位、源码身份、目标平台和工具信息。生成元数据不携带 RC 本机路径、原始报告/日志、环境变量或数据库。源码按已审阅清单原样保留，其中既有示例和历史验收记录的路径不会被改写；这不是通用凭证扫描，分发前仍需人工审阅源码。
 

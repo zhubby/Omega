@@ -178,6 +178,19 @@ fn legacy_sessions_migrate_on_write_and_archive_only_once() {
         drop(conn);
         let store = SqliteStore::open_existing(&db).unwrap();
         let mut next = store.load("s").unwrap();
+        assert_eq!(store.page("s", 1, 1).unwrap().runs[0].command, "second");
+        assert_eq!(
+            store.command("s", Some("cmd")).unwrap().runs[0].command,
+            "cmd"
+        );
+        assert_eq!(store.summary("s").unwrap().unwrap().event_count, 4);
+        let page = store.event_page("s", 1, 2).unwrap().unwrap();
+        assert_eq!(
+            page.events,
+            [old.runs[0].events[1].clone(), old.runs[1].events[0].clone()]
+        );
+        assert_eq!(page.next_cursor, 3);
+        assert!(page.has_more);
         drop(store);
         let conn = Connection::open(&db).unwrap();
         assert!(!conn.table_exists(None, "session_runs").unwrap());
@@ -214,6 +227,108 @@ fn legacy_sessions_migrate_on_write_and_archive_only_once() {
             [], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?))).unwrap();
         assert_eq!(counts, (3, 2, 1));
     }
+}
+
+#[test]
+fn paged_reads_return_only_requested_archived_records() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("paged.db");
+    let store = SqliteStore::open(&path).unwrap();
+    let record = |command: &str| -> omega::Record {
+        serde_json::from_value(json!({
+            "command": command,
+            "events": [{"Started":"input"}, {"Ended":{"Completed":command}}],
+            "phase": "Ready",
+            "cancelled": false,
+            "config": "v1"
+        }))
+        .unwrap()
+    };
+    let mut session = Session::default();
+    for index in 0..4 {
+        session.revision += 1;
+        session.runs.push(record(&format!("cmd-{index}")));
+        store.commit("paged", &session).unwrap();
+    }
+
+    let page = store.page("paged", 1, 2).unwrap();
+    assert_eq!(page.revision, 4);
+    assert_eq!(page.offset, 1);
+    assert_eq!(page.total, 4);
+    assert!(page.has_more);
+    assert_eq!(
+        page.runs
+            .iter()
+            .map(|run| run.command.as_str())
+            .collect::<Vec<_>>(),
+        ["cmd-1", "cmd-2"]
+    );
+
+    let last = store.page("paged", 3, 2).unwrap();
+    assert!(!last.has_more);
+    assert_eq!(last.runs.len(), 1);
+    assert_eq!(last.runs[0].command, "cmd-3");
+    assert_eq!(store.page("paged", 4, 1).unwrap().runs.len(), 0);
+    assert!(matches!(store.page("paged", 0, 0), Err(Error::Cursor)));
+    assert!(
+        store
+            .page("paged", usize::MAX, usize::MAX)
+            .unwrap()
+            .runs
+            .is_empty()
+    );
+    let across = store.page("paged", 2, usize::MAX).unwrap();
+    assert_eq!(across.runs.len(), 2);
+    assert_eq!(across.runs[1].command, "cmd-3");
+    assert!(!across.has_more);
+    assert!(
+        store
+            .command("paged", Some("missing"))
+            .unwrap()
+            .runs
+            .is_empty()
+    );
+    assert_eq!(store.command("paged", Some("cmd-1")).unwrap().offset, 1);
+    assert_eq!(store.command("paged", None).unwrap().offset, 3);
+    assert_eq!(store.command("missing", None).unwrap().revision, 0);
+    assert!(store.summary("missing").unwrap().is_none());
+    assert!(store.event_page("missing", 0, 1).unwrap().is_none());
+
+    // A malformed archive outside this window cannot force a full decode.
+    drop(store);
+    Connection::open(&path)
+        .unwrap()
+        .execute(
+            "UPDATE session_runs SET body=json_remove(body,'$.config') WHERE ordinal=1",
+            [],
+        )
+        .unwrap();
+    let store = SqliteStore::open_existing(&path).unwrap();
+    assert!(matches!(store.load("paged"), Err(Error::Storage)));
+    assert!(matches!(store.page("paged", 1, 1), Err(Error::Storage)));
+    assert!(matches!(
+        store.event_page("paged", 2, 1),
+        Err(Error::Storage)
+    ));
+    assert!(matches!(
+        store.command("paged", Some("cmd-1")),
+        Err(Error::Storage)
+    ));
+    assert_eq!(store.page("paged", 2, 1).unwrap().runs[0].command, "cmd-2");
+    assert_eq!(
+        store.command("paged", Some("cmd-0")).unwrap().runs[0].command,
+        "cmd-0"
+    );
+    assert_eq!(
+        store
+            .event_page("paged", 5, 2)
+            .unwrap()
+            .unwrap()
+            .events
+            .len(),
+        2
+    );
+    assert_eq!(store.summary("paged").unwrap().unwrap().event_count, 8);
 }
 
 #[test]
@@ -323,4 +438,87 @@ fn recovery_rejects_duplicate_commands_and_archived_incomplete_runs() {
     session.runs[1].command = "other".into();
     session.runs[0].events.pop();
     assert_eq!(session.recovery_state(), Err(Error::Storage));
+}
+
+#[test]
+fn event_pages_match_flat_history_at_every_cursor() {
+    let store = SqliteStore::open(":memory:").unwrap();
+    let mut session = Session {
+        revision: 1,
+        runs: vec![],
+    };
+    store.commit("s", &session).unwrap();
+    assert_eq!(store.summary("s").unwrap().unwrap().event_count, 0);
+    assert!(
+        store
+            .event_page("s", 0, 3)
+            .unwrap()
+            .unwrap()
+            .events
+            .is_empty()
+    );
+    assert!(matches!(store.event_page("s", 1, 3), Err(Error::Cursor)));
+    for length in [6, 2, 4, 3] {
+        let mut run = snapshot(1, json!([{"Started":"q"}])).runs.remove(0);
+        run.command = format!("run-{length}");
+        for _ in 2..length {
+            run.events
+                .push(omega::Event::Assistant(omega::Reply::default()));
+        }
+        run.events
+            .push(omega::Event::Ended(omega::Outcome::Completed(
+                run.command.clone(),
+            )));
+        session.runs.push(run);
+    }
+    session.revision += 1;
+    store.commit("s", &session).unwrap();
+    let all: Vec<_> = session
+        .runs
+        .iter()
+        .flat_map(|record| record.events.iter().cloned())
+        .collect();
+    let summary = store.summary("s").unwrap().unwrap();
+    assert_eq!(summary.event_count, all.len());
+    assert_eq!(summary.latest.unwrap().command, "run-3");
+    assert_eq!(summary.revision, session.revision);
+    for cursor in 0..=all.len() {
+        for limit in [1, 2, 4, 8, usize::MAX] {
+            let page = store.event_page("s", cursor, limit).unwrap().unwrap();
+            let end = cursor.saturating_add(limit).min(all.len());
+            assert_eq!(page.revision, session.revision);
+            assert_eq!(
+                page.events,
+                all[cursor..end],
+                "cursor={cursor}, limit={limit}"
+            );
+            assert_eq!(page.next_cursor, end);
+            assert_eq!(page.has_more, end < all.len());
+        }
+    }
+    assert!(matches!(store.event_page("s", 0, 0), Err(Error::Cursor)));
+    assert!(matches!(
+        store.event_page("s", usize::MAX, 1),
+        Err(Error::Cursor)
+    ));
+}
+
+#[test]
+fn pages_reject_unfinished_archives_and_ambiguous_commands() {
+    let store = SqliteStore::open(":memory:").unwrap();
+    let mut session = snapshot(1, json!([{"Started":"input"},{"Ended":"Cancelled"}]));
+    session.runs.push(session.runs[0].clone());
+    store.commit("s", &session).unwrap();
+    assert!(matches!(
+        store.command("s", Some("cmd")),
+        Err(Error::Storage)
+    ));
+    assert!(matches!(store.page("s", 0, 2), Err(Error::Storage)));
+    session.revision += 1;
+    session.runs[1].command = "other".into();
+    session.runs[0].events.pop();
+    store.commit("s", &session).unwrap();
+    assert!(matches!(store.page("s", 0, 1), Err(Error::Storage)));
+    assert!(matches!(store.event_page("s", 0, 1), Err(Error::Storage)));
+    assert_eq!(store.command("s", None).unwrap().runs[0].command, "other");
 }

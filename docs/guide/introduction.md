@@ -10,13 +10,16 @@ Omega runs the loop between a model and your tools. Hosts provide the model, too
 
 This book is the maintained entry point for using and operating Omega. The repository [README](https://github.com/zhubby/Omega/blob/main/README.md) remains the concise project overview. Chinese milestone records and design history remain linked from the reference chapters.
 
-## v0.2.0 at a glance
+## v0.2.1 at a glance
 
 - Runtime handles and child-task caches use weak references for completed work.
 - SQLite v3 archives immutable completed commands and updates only the current record.
 - CLI session commands provide offline list, inspection, replay, export, and explicit resume.
 - Model and tool deadlines preserve incomplete calls and uncertain effects safely.
 - Linux x86_64 and macOS arm64 run the offline CI checks.
+- Runtime emits opt-in structured tracing events with redacted identifiers and payload sizes.
+- SQLite-backed session inspection reads command history in pages, and CLI replay can limit event output.
+- Fault-injection coverage checks archive corruption, lock contention, and long-session recovery.
 
 ## Quick verification
 

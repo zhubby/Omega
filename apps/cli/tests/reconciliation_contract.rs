@@ -68,6 +68,16 @@ fn verify_unresolved(mode: &str) {
     assert_eq!(reconciliation["key"], ticket["key"]);
     assert!(!events(&uncertain).is_empty());
     assert_eq!(std::fs::read_to_string(&log).unwrap(), "order\n");
+    let page = Command::new(support::binary())
+        .current_dir(directory.path())
+        .args([
+            "--db", "runs.db", "sessions", "replay", "--offset", "1", "--limit", "1",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(page.status.code(), Some(21));
+    assert_eq!(page.stderr, uncertain.stderr);
+    assert_eq!(events(&page), events(&uncertain)[1..2]);
     let still_uncertain = invoke(&[]);
     assert_eq!(
         still_uncertain.status.code(),

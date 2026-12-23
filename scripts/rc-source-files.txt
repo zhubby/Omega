@@ -21,6 +21,7 @@ apps/cli/tests/host.rs
 apps/cli/tests/json_contract.rs
 apps/cli/tests/reconciliation_contract.rs
 apps/cli/tests/support/mod.rs
+apps/cli/tests/tracing.rs
 crates/omega-core/Cargo.toml
 crates/omega-core/src/lib.rs
 crates/omega-core/tests/replay.rs
@@ -40,6 +41,7 @@ crates/omega-runtime/src/context.rs
 crates/omega-runtime/src/engineering.rs
 crates/omega-runtime/src/environment.rs
 crates/omega-runtime/src/lib.rs
+crates/omega-runtime/src/observability.rs
 crates/omega-runtime/src/ports.rs
 crates/omega-runtime/src/skills.rs
 crates/omega-runtime/src/store.rs
@@ -55,6 +57,7 @@ crates/omega-sqlite/Cargo.toml
 crates/omega-sqlite/examples/long_session.rs
 crates/omega-sqlite/src/lib.rs
 crates/omega-sqlite/tests/coding_recovery.rs
+crates/omega-sqlite/tests/fault_injection.rs
 crates/omega-sqlite/tests/fixtures/release-snapshots.json
 crates/omega-sqlite/tests/hardening.rs
 crates/omega-sqlite/tests/recovery.rs

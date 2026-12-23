@@ -123,3 +123,33 @@ pub enum CliExitCode {
     ConfigurationMismatch = 30,
     StorageFailure = 40,
 }
+
+/// Enable JSON Lines diagnostics for a CLI or ACP process. The SDK leaves
+/// subscriber selection to its host. A new file keeps diagnostics separate
+/// from existing databases, approval tickets and protocol streams.
+pub fn init_trace_file(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+    use tracing_subscriber::{filter::filter_fn, layer::SubscriberExt};
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let log = options.open(path)?;
+    let layer = tracing_subscriber::fmt::layer()
+        .json()
+        .with_span_list(false)
+        .log_internal_errors(false)
+        .with_writer(std::sync::Mutex::new(log));
+    let subscriber = tracing_subscriber::registry()
+        .with(filter_fn(|meta| {
+            matches!(
+                meta.target(),
+                "omega::runtime" | "omega::model" | "omega::mcp"
+            )
+        }))
+        .with(layer);
+    tracing::subscriber::set_global_default(subscriber)?;
+    Ok(())
+}

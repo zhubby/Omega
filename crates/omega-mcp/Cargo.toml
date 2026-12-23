@@ -10,6 +10,7 @@ omega = { path = "../omega" }
 rmcp = { version = "3.15", default-features = false, features = ["client","transport-child-process"] }
 tokio = { workspace=true, features=["process"] }
 serde_json.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 omega-sqlite = { path = "../omega-sqlite" }

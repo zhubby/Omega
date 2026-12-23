@@ -179,6 +179,20 @@ pub struct Session {
     pub runs: Vec<Record>,
 }
 
+/// A bounded, read-only view of a session's command history.
+///
+/// Stores may implement this without materializing the complete session. The
+/// default implementation keeps compatibility with stores that only provide
+/// snapshot loading.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct SessionPage {
+    pub revision: i64,
+    pub offset: usize,
+    pub total: usize,
+    pub runs: Vec<Record>,
+    pub has_more: bool,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RecoveryState {
     Empty,
@@ -196,21 +210,25 @@ impl Session {
         }
     }
 
+    /// Select a read-only window from a snapshot. An offset past the end yields an empty page.
+    pub fn into_page(self, offset: usize, limit: usize) -> Result<SessionPage, Error> {
+        if limit == 0 {
+            return Err(Error::Cursor);
+        }
+        let total = self.runs.len();
+        let page = SessionPage {
+            revision: self.revision,
+            offset,
+            total,
+            runs: self.runs.into_iter().skip(offset).take(limit).collect(),
+            has_more: offset.saturating_add(limit) < total,
+        };
+        page.validate()?;
+        Ok(page)
+    }
+
     pub fn recovery_state(&self) -> Result<RecoveryState, Error> {
-        if self.revision < 0 {
-            return Err(Error::Storage);
-        }
-        let mut commands = std::collections::HashSet::new();
-        for (index, record) in self.runs.iter().enumerate() {
-            if record.events.is_empty()
-                || !commands.insert(&record.command)
-                || (index + 1 < self.runs.len()
-                    && !matches!(record.events.last(), Some(Event::Ended(_))))
-                || omega_core::State::replay(&record.events).is_err()
-            {
-                return Err(Error::Storage);
-            }
-        }
+        validate_records(self.revision, &self.runs, false)?;
         let Some(record) = self.runs.last() else {
             return Ok(RecoveryState::Empty);
         };
@@ -227,9 +245,51 @@ impl Session {
         }
     }
 }
+
+fn validate_records(revision: i64, runs: &[Record], has_more: bool) -> Result<(), Error> {
+    if revision < 0 {
+        return Err(Error::Storage);
+    }
+    let mut commands = std::collections::HashSet::new();
+    for (index, record) in runs.iter().enumerate() {
+        if record.events.is_empty()
+            || !commands.insert(&record.command)
+            || ((has_more || index + 1 < runs.len())
+                && !matches!(record.events.last(), Some(Event::Ended(_))))
+            || omega_core::State::replay(&record.events).is_err()
+        {
+            return Err(Error::Storage);
+        }
+    }
+    Ok(())
+}
+
+impl SessionPage {
+    /// Check page metadata and the returned records. Only full recovery checks
+    /// command uniqueness and history integrity across page boundaries.
+    pub fn validate(&self) -> Result<(), Error> {
+        let remaining = self.total.saturating_sub(self.offset);
+        if self.runs.len() > remaining
+            || (self.runs.is_empty() && remaining != 0)
+            || self.has_more != (self.runs.len() < remaining)
+        {
+            return Err(Error::Storage);
+        }
+        validate_records(self.revision, &self.runs, self.has_more)
+    }
+}
+
 pub trait RunStore: Send + Sync {
     fn load(&self, session: &str) -> Result<Session, Error>;
     fn commit(&self, session: &str, next: &Session) -> Result<(), Error>;
+
+    /// Read at most `limit` command records beginning at `offset`.
+    fn page(&self, session: &str, offset: usize, limit: usize) -> Result<SessionPage, Error> {
+        if limit == 0 {
+            return Err(Error::Cursor);
+        }
+        self.load(session)?.into_page(offset, limit)
+    }
 
     /// Commit one appended or updated final record at the next revision.
     /// The caller must leave every earlier record unchanged. Stores which
@@ -241,6 +301,28 @@ pub trait RunStore: Send + Sync {
 #[derive(Default)]
 pub struct MemoryStore(Mutex<HashMap<String, Session>>);
 impl RunStore for MemoryStore {
+    fn page(&self, key: &str, offset: usize, limit: usize) -> Result<SessionPage, Error> {
+        if limit == 0 {
+            return Err(Error::Cursor);
+        }
+        let sessions = self.0.lock().map_err(|_| Error::Storage)?;
+        let Some(session) = sessions.get(key) else {
+            return Session::default().into_page(offset, limit);
+        };
+        let total = session.runs.len();
+        let end = offset.saturating_add(limit).min(total);
+        let page = SessionPage {
+            revision: session.revision,
+            offset,
+            total,
+            runs: session.runs[offset.min(total)..end].to_vec(),
+            has_more: end < total,
+        };
+        drop(sessions);
+        page.validate()?;
+        Ok(page)
+    }
+
     fn load(&self, key: &str) -> Result<Session, Error> {
         Ok(self
             .0
@@ -439,6 +521,9 @@ impl RunHandle {
             }
         }
         drop(journal);
+        if result.is_err() {
+            tracing::error!(target: "omega::runtime", run_id = %crate::redact_identifier(self.run_id().as_str()), "commit_failed");
+        }
         if let Some(sequence) = sequence {
             self.0.event_stream.notify(sequence);
         }
@@ -450,6 +535,9 @@ impl RunHandle {
     }
     pub fn run_id(&self) -> &crate::RunId {
         &self.0.run_id
+    }
+    pub(crate) fn session_key(&self) -> &str {
+        &self.0.key
     }
     pub fn status(&self) -> Result<crate::RunStatus, Error> {
         self.read(|run| {
@@ -537,7 +625,9 @@ impl RunHandle {
             run.phase = Phase::Decided(ticket.clone(), allow);
             run.decisions.insert(key.into(), (principal.into(), allow));
             Ok(())
-        })
+        })?;
+        tracing::info!(target: "omega::runtime", run_id = %crate::redact_identifier(self.run_id().as_str()), allow, "approval_decided");
+        Ok(())
     }
     pub fn reconcile(
         &self,
@@ -550,7 +640,9 @@ impl RunHandle {
                 return Err(Error::Stale);
             }
             run.reconcile(key, principal, output)
-        })
+        })?;
+        tracing::info!(target: "omega::runtime", run_id = %crate::redact_identifier(self.run_id().as_str()), "reconciliation_resolved");
+        Ok(())
     }
     pub fn try_cancel(&self) -> Result<(), Error> {
         self.change(|run| {
@@ -561,6 +653,7 @@ impl RunHandle {
             Ok(())
         })?;
         self.0.cancel.cancel();
+        tracing::info!(target: "omega::runtime", run_id = %crate::redact_identifier(self.run_id().as_str()), "cancellation_requested");
         Ok(())
     }
     pub fn cancel(&self) {
