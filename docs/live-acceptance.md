@@ -22,7 +22,25 @@ sh scripts/live-check.sh --dist /tmp/omega-m22-dist --output /tmp/omega-m22-live
   --provider-label 'llama.cpp b13418 / Qwen3-0.6B Q8_0'
 ```
 
-不自动启动/下载模型、不访问云计费服务。入口只接受有显式端口的 HTTP loopback 地址，无用户名/密码、query、fragment 或自定义路径；支持根路径与 `/v1`。清除继承的 `OMEGA_*`、HTTP(S)/ALL proxy、编译 wrapper 和目标覆盖。该检查不是操作系统网络隔离：仅运行可信的包和本地服务，不能防御恶意构建脚本、服务重定向或被修改的系统工具。
+不自动启动/下载模型。实时验收需要显式启用，并可能访问云端计费服务。入口接受有显式端口的 HTTP loopback 地址，或 HTTPS provider 地址。两者都拒绝用户名/密码、query 和 fragment。HTTP loopback 支持根路径与 `/v1`。HTTPS provider 的凭据只能通过 `OMEGA_API_KEY` 环境变量传递，不能写入 URL、配置或报告。构建、离线门禁和交接阶段会清除凭据，只有真实模型、SDK 和 CLI 阶段才将该变量传给子进程。该检查会清除代理、编译 wrapper 和目标覆盖。它不是操作系统网络隔离，不能防御恶意构建脚本、服务重定向或被修改的系统工具。
+
+DashScope 示例使用以下两个 API 根路径。两种协议都支持 `qwen4-max`，并且 token 只放在当前命令的环境中：
+
+```sh
+export OMEGA_API_KEY='replace-with-a-new-token'
+
+# OpenAI-compatible Chat Completions
+sh scripts/live-check.sh --dist /tmp/omega-dist --output /tmp/omega-dashscope-chat \
+  --enable-live --endpoint https://dashscope.aliyuncs.com/compatible-mode/v1 \
+  --model qwen4-max --provider-label 'DashScope qwen4-max compatible Chat'
+
+# Anthropic Messages
+sh scripts/live-check.sh --dist /tmp/omega-dist --output /tmp/omega-dashscope-messages \
+  --enable-live --endpoint https://dashscope.aliyuncs.com/apps/anthropic \
+  --model qwen4-max --provider-label 'DashScope qwen4-max Anthropic Messages'
+```
+
+完成后应立即撤销测试 token 并生成新 token。终端历史、进程环境和供应商审计日志都可能保留凭据痕迹。
 
 只验收原生 Darwin arm64，当前工具必须匹配包记录的 Rust/Cargo/Python 基线。源码与二进制包重新核对归档清单/哈希、构建信息和源码身份，不使用工作区产品源码。独立 SDK 在全新 target 中运行格式、测试、Clippy、release 构建；CLI 只指向包内产物。
 

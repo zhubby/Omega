@@ -15,7 +15,7 @@ from dist_support import create_packages, load_policy, validate_rc
 from rc_support import fingerprint
 from test_dist_check import POLICY, fixture, write_json
 from test_rc_check import CARGO_OVERRIDES
-from live_support import acp_template, live_environment, local_endpoint, unpack_distribution, validate_acp_evidence
+from live_support import acp_template, live_environment, local_endpoint, provider_endpoint, unpack_distribution, validate_acp_evidence
 from live_cli import verify_completed, verify_waiting
 import live_cli
 import live_check
@@ -42,6 +42,24 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual(environment['CARGO_NET_OFFLINE'], 'true')
         self.assertEqual(environment['CARGO_TARGET_DIR'], '/tmp/fresh-target')
         self.assertIn('127.0.0.1', environment['NO_PROXY'])
+
+    def test_https_provider_endpoints_allow_paths_but_never_inline_credentials(self):
+        self.assertEqual(
+            provider_endpoint('https://dashscope.aliyuncs.com/compatible-mode/v1'),
+            'https://dashscope.aliyuncs.com/compatible-mode/v1')
+        self.assertEqual(
+            provider_endpoint('http://127.0.0.1:18991/v1/'),
+            'http://127.0.0.1:18991')
+        for address in ['https://user:secret@example.test/v1', 'https://example.test/v1?key=secret',
+                        'https://example.test/v1#secret', 'https://example.test:0/v1',
+                        'ftp://example.test/v1']:
+            with self.subTest(address=address), self.assertRaises(ValueError):
+                provider_endpoint(address)
+
+    def test_api_key_is_opt_in_and_only_preserved_for_live_provider_stages(self):
+        with patch.dict(os.environ, {'OMEGA_API_KEY': 'secret'}, clear=True):
+            self.assertNotIn('OMEGA_API_KEY', live_environment(Path('/tmp/fresh-target')))
+            self.assertEqual(live_environment(Path('/tmp/fresh-target'), include_api_key=True)['OMEGA_API_KEY'], 'secret')
 
 
 class DistributionTests(unittest.TestCase):

@@ -29,6 +29,14 @@ struct Lookup {
     receipt: String,
 }
 
+fn provider_key(endpoint: &str, configured: Option<String>) -> Result<String, &'static str> {
+    if endpoint.starts_with("https://") {
+        configured.ok_or("OMEGA_API_KEY is required for HTTPS live acceptance")
+    } else {
+        Ok("local".into())
+    }
+}
+
 #[async_trait]
 impl Executor for Lookup {
     async fn execute(
@@ -87,6 +95,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "messages" => Protocol::Messages,
         _ => return Err("unknown model protocol".into()),
     };
+    let key = provider_key(endpoint, std::env::var("OMEGA_API_KEY").ok())?;
     let directory = PathBuf::from(directory);
     std::fs::create_dir_all(&directory)?;
     let marker = directory.join("accepted.json");
@@ -98,7 +107,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let requests = Arc::new(AtomicUsize::new(0));
     let attempts = Arc::new(AtomicUsize::new(0));
     let runtime = Runtime::builder(Counted {
-        model: RigModel::new(selected, endpoint, model, "local"),
+        model: RigModel::new(selected, endpoint, model, &key),
         requests: requests.clone(),
     })
     .store(Arc::new(SqliteStore::open(directory.join("runs.db"))?))
@@ -140,6 +149,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn https_live_acceptance_requires_a_configured_key() {
+        assert_eq!(
+            provider_key("https://provider.example/v1", None),
+            Err("OMEGA_API_KEY is required for HTTPS live acceptance")
+        );
+        assert_eq!(
+            provider_key("https://provider.example/v1", Some("secret".into())),
+            Ok("secret".into())
+        );
+        assert_eq!(provider_key("http://127.0.0.1:18991", None), Ok("local".into()));
+    }
 
     fn completed() -> Vec<Event> {
         vec![

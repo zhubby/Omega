@@ -28,9 +28,24 @@ def local_endpoint(value):
     return f'http://{parsed.netloc}'
 
 
-def live_environment(target):
+def provider_endpoint(value):
+    if not value or any(character.isspace() for character in value) or '?' in value or '#' in value:
+        raise ValueError('Use an HTTP(S) endpoint without credentials, query or fragment')
+    parsed = urlsplit(value)
+    if parsed.username is not None or parsed.password is not None or not parsed.hostname:
+        raise ValueError('Endpoint credentials and missing hosts are not allowed')
+    if parsed.scheme == 'http':
+        return local_endpoint(value)
+    if parsed.scheme != 'https' or parsed.port is not None and not (1 <= parsed.port <= 65535):
+        raise ValueError('Use an explicitly ported HTTP loopback or HTTPS provider endpoint')
+    return value.rstrip('/')
+
+
+def live_environment(target, include_api_key=False):
     environment = {key: value for key, value in build_environment(target).items()
                    if key.lower() not in {'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy'}}
+    if include_api_key and os.environ.get('OMEGA_API_KEY'):
+        environment['OMEGA_API_KEY'] = os.environ['OMEGA_API_KEY']
     environment.update(NO_PROXY='localhost,127.0.0.1,::1', no_proxy='localhost,127.0.0.1,::1')
     return environment
 

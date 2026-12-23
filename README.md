@@ -170,6 +170,8 @@ To continue work, use `sessions resume` with the original model, skills and tool
 
 The CLI defaults to OpenAI Chat at `http://127.0.0.1:18991` with model `qwen3`. Use `--messages` for Anthropic Messages. Set `--endpoint` to the server root and `--model` to its model name. The CLI and ACP adapter read `OMEGA_API_KEY` only for HTTPS endpoints. Keep credentials out of URLs because the endpoint is part of the saved configuration.
 
+For DashScope, use `https://dashscope.aliyuncs.com/compatible-mode/v1` for OpenAI-compatible Chat or `https://dashscope.aliyuncs.com/apps/anthropic` with `--messages` for Anthropic Messages. Set `OMEGA_API_KEY` in the process environment. The live acceptance scripts pass it only to real model stages and keep it out of saved configuration, logs, and reports.
+
 The local test setup uses llama.cpp b13418 with Qwen3-0.6B Q8_0 GGUF. Substitute the paths to your own server and model. Files under `target/` are removed by `cargo clean`.
 
 ```sh

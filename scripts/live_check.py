@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 from dist_support import validate_tools
-from live_support import acp_template, live_environment, local_endpoint, unpack_distribution, validate_acp_evidence
+from live_support import acp_template, live_environment, provider_endpoint, unpack_distribution, validate_acp_evidence
 from rc_check import CheckFailure, positive_timeout
 from rc_support import collect_artifacts, run_stage, save_report
 
@@ -42,8 +42,8 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description='Opt-in local live acceptance, not release authorization.')
     parser.add_argument('--dist', type=Path, required=True, help='Trusted, fully passed M21 directory')
     parser.add_argument('--output', type=Path, help='New output directory; never overwritten')
-    parser.add_argument('--enable-live', action='store_true', help='Explicitly enable local model requests')
-    parser.add_argument('--endpoint', type=local_endpoint, default='http://127.0.0.1:18991')
+    parser.add_argument('--enable-live', action='store_true', help='Explicitly enable real model requests')
+    parser.add_argument('--endpoint', type=provider_endpoint, default='http://127.0.0.1:18991')
     parser.add_argument('--model', help='Explicit model identifier for live requests')
     parser.add_argument('--provider-label', help='Operator supplied server/model version label')
     parser.add_argument('--acp-evidence', type=Path, help='Completed external-client manual evidence JSON')
@@ -87,6 +87,7 @@ def main(arguments=None):
     }
     save_report(report_path, report)
     environment = live_environment(target)
+    credential_environment = live_environment(target, include_api_key=True)
     current = 'preflight'
 
     def action(name, operation):
@@ -98,11 +99,12 @@ def main(arguments=None):
         save_report(report_path, report)
         return result
 
-    def execute(name, command, timeout=None):
+    def execute(name, command, timeout=None, credentials=False):
         nonlocal current
         current = name
         print(f'[{name}]', flush=True)
-        report['stages'][name] = run_stage(name, command, work, environment,
+        report['stages'][name] = run_stage(name, command, work,
+                                           credential_environment if credentials else environment,
                                            timeout or options.timeout, logs / f'{name}.log')
         if name in {'cli_chat', 'cli_messages'}:
             annotate_cli_timeout(report['stages'][name], work / f'cli-{name[4:]}' / 'timeout.json')
@@ -173,13 +175,14 @@ def main(arguments=None):
             for protocol in ['chat', 'messages']:
                 command = [sdk, str(work / f'sdk-{protocol}'), options.endpoint, options.model,
                            protocol, 'OMEGA-' + secrets.token_hex(12)]
-                execute(f'sdk_{protocol}_first', command, options.live_timeout)
-                execute(f'sdk_{protocol}_replay', command, options.live_timeout)
+                execute(f'sdk_{protocol}_first', command, options.live_timeout, credentials=True)
+                execute(f'sdk_{protocol}_replay', command, options.live_timeout, credentials=True)
             for protocol in ['chat', 'messages']:
                 execute(f'cli_{protocol}', [sys.executable, '-B', str(source / 'scripts/live_cli.py'),
                     '--binary', str(binaries / 'omega'), '--source', str(source), '--endpoint', options.endpoint,
                     '--model', options.model, '--protocol', protocol, '--work', str(work / f'cli-{protocol}'),
-                    '--timeout', str(options.live_timeout)], options.live_timeout * 9 + 30)
+                    '--timeout', str(options.live_timeout)], options.live_timeout * 9 + 30,
+                        credentials=True)
             code = 0 if report['stages']['acp_external']['status'] == 'passed' else 2
         else:
             report['live_blocker'] = 'No model requests or builds: explicitly select --enable-live and model/version'
