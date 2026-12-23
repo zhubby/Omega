@@ -28,6 +28,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tracing::Instrument;
 
 /// Public SDK contract version for the runtime APIs.
@@ -40,7 +41,9 @@ pub const API_VERSION: u32 = 1;
 struct Registered {
     spec: ToolSpec,
     schema: jsonschema::Validator,
+    output_schema: Option<jsonschema::Validator>,
     executor: Box<dyn Executor>,
+    concurrency: Option<Arc<Semaphore>>,
 }
 
 pub struct Builder {
@@ -119,14 +122,28 @@ impl Builder {
             if spec.name.trim().is_empty() || tools.contains_key(&spec.name) {
                 return Err(Error::InvalidTool(spec.name));
             }
+            if spec.max_concurrency == Some(0) {
+                return Err(Error::InvalidTool(
+                    "tool concurrency must be positive".into(),
+                ));
+            }
             let schema = jsonschema::validator_for(&spec.schema)
                 .map_err(|error| Error::InvalidTool(error.to_string()))?;
+            let output_schema = spec
+                .output_schema
+                .as_ref()
+                .map(jsonschema::validator_for)
+                .transpose()
+                .map_err(|error| Error::InvalidTool(error.to_string()))?;
+            let concurrency = spec.max_concurrency.map(Semaphore::new).map(Arc::new);
             tools.insert(
                 spec.name.clone(),
                 Registered {
                     spec,
                     schema,
+                    output_schema,
                     executor,
+                    concurrency,
                 },
             );
         }
@@ -186,7 +203,16 @@ impl Runtime {
             self.0
                 .tools
                 .values()
-                .map(|tool| (&tool.spec.name, &tool.spec.schema, &tool.spec.binding))
+                .map(|tool| {
+                    (
+                        &tool.spec.name,
+                        &tool.spec.schema,
+                        &tool.spec.output_schema,
+                        &tool.spec.capabilities,
+                        &tool.spec.max_concurrency,
+                        &tool.spec.binding,
+                    )
+                })
                 .collect::<Vec<_>>(),
         ))
         .map_err(|_| Error::Configuration)?;
@@ -685,7 +711,6 @@ impl Driver {
             {
                 return Ok(Some(Err("authorization expired or revoked".into())));
             }
-            persist(Phase::Executing(ticket.clone()))?;
             let started = Instant::now();
             tracing::info!(
                 target: "omega::runtime",
@@ -694,6 +719,15 @@ impl Driver {
                 retry, "tool_execution_started"
             );
             let cancel = run.token();
+            let _permit: Option<OwnedSemaphorePermit> = if let Some(limit) = &tool.concurrency {
+                Some(tokio::select! {
+                    _ = cancel.cancelled() => return Ok(Some(Err("cancelled".into()))),
+                    permit = limit.clone().acquire_owned() => permit.map_err(|_| "tool concurrency closed")?,
+                })
+            } else {
+                None
+            };
+            persist(Phase::Executing(ticket.clone()))?;
             let work = async {
                 let action =
                     AuthorizedAction(call.clone(), ticket.key.clone(), ticket.prepared.clone());
@@ -707,6 +741,20 @@ impl Driver {
                 .await;
             match attempt {
                 Ok(Ok(Some(result))) => {
+                    let result = match result {
+                        Ok(value) => {
+                            if tool
+                                .output_schema
+                                .as_ref()
+                                .is_some_and(|schema| !schema.is_valid(&value))
+                            {
+                                Err("invalid output".into())
+                            } else {
+                                Ok(value)
+                            }
+                        }
+                        Err(error) => Err(error),
+                    };
                     tracing::info!(
                         target: "omega::runtime",
                         tool = %redact_identifier(&call.name),

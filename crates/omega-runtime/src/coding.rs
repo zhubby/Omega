@@ -1,6 +1,6 @@
 use crate::{
-    AuthorizedAction, Builder, CancellationToken, Executor, RestrictedWorkspace, ToolSpec,
-    async_trait,
+    AuthorizedAction, Builder, CancellationToken, Executor, RestrictedWorkspace, ToolCapabilities,
+    ToolSpec, async_trait,
 };
 use cap_std::fs::OpenOptions;
 use omega_core::Call;
@@ -57,7 +57,12 @@ impl CodingTools {
         }
         for (name, properties, required) in definitions {
             let schema = json!({"type":"object","properties":properties,"required":required,"additionalProperties":false});
-            let mut spec = ToolSpec::new(name, schema);
+            let capabilities = match name {
+                "read_file" | "list_files" | "search_text" => ToolCapabilities::read_only(),
+                "create_file" | "replace_text" => ToolCapabilities::write(),
+                _ => ToolCapabilities::none(),
+            };
+            let mut spec = ToolSpec::new(name, schema).with_capabilities(capabilities);
             spec.binding = format!("coding-v1:{}", self.workspace.identity);
             builder = builder.tool(
                 spec,

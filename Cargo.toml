@@ -4,7 +4,7 @@ members = ["examples/provider_probe", "crates/*", "apps/cli", "apps/acp"]
 default-members = ["crates/omega","crates/omega-core","crates/omega-runtime"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 
 [workspace.dependencies]

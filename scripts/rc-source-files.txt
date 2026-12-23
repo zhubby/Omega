@@ -55,6 +55,7 @@ crates/omega-runtime/tests/context.rs
 crates/omega-runtime/tests/fixtures/reports.json
 crates/omega-runtime/tests/next_stage.rs
 crates/omega-runtime/tests/public_contract.rs
+crates/omega-runtime/tests/v11_tools.rs
 crates/omega-runtime/tests/api_version.rs
 crates/omega-runtime/tests/skills.rs
 crates/omega-runtime/tests/subtasks.rs

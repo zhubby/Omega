@@ -25,6 +25,30 @@ async fn main() -> Result<(), Error> {
 
 The host supplies implementations of `Model`, `Executor`, `Policy`, and `ContextBuilder`. Register tools with `ToolSpec` and a JSON Schema. Tool execution stays denied unless the policy allows it.
 
+## Tool controls
+
+`ToolSpec::with_capabilities` records whether a tool reads, writes, uses the
+network, handles secrets, or performs destructive work. `with_output_schema`
+validates the executor result before it becomes a committed `ToolResult`.
+`with_max_concurrency` limits only that tool across all sessions. A value of
+`None` keeps the legacy unlimited behavior, while zero is rejected at build
+time. Waiting for a permit observes run cancellation and is not persisted as an
+executing side effect.
+
+```rust
+use omega::{ToolCapabilities, ToolSpec};
+use serde_json::json;
+
+let lookup = ToolSpec::new("lookup", json!({
+    "type": "object",
+    "required": ["id"],
+    "properties": {"id": {"type": "integer"}}
+}))
+.with_capabilities(ToolCapabilities::read_only())
+.with_output_schema(json!({"type": "object", "required": ["value"]}))
+.with_max_concurrency(8);
+```
+
 ## Public contract
 
 The facade exports `omega::API_VERSION`, currently `1`. Hosts can record this

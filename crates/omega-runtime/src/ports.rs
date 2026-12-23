@@ -1,17 +1,71 @@
 use crate::{CancellationToken, async_trait};
 use futures::stream::{self, BoxStream};
 use omega_core::{Call, Event, State};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex},
 };
 
+/// Declares the effects a tool may have so hosts can make policy decisions
+/// before registering or approving it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolCapabilities {
+    pub read: bool,
+    pub write: bool,
+    pub network: bool,
+    pub secret: bool,
+    pub destructive: bool,
+}
+
+impl ToolCapabilities {
+    pub const fn read_only() -> Self {
+        Self {
+            read: true,
+            ..Self::none()
+        }
+    }
+
+    pub const fn write() -> Self {
+        Self {
+            write: true,
+            ..Self::none()
+        }
+    }
+
+    pub const fn network() -> Self {
+        Self {
+            network: true,
+            ..Self::none()
+        }
+    }
+
+    pub const fn none() -> Self {
+        Self {
+            read: false,
+            write: false,
+            network: false,
+            secret: false,
+            destructive: false,
+        }
+    }
+
+    pub const fn is_side_effecting(self) -> bool {
+        self.write || self.network || self.secret || self.destructive
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ToolSpec {
     pub binding: String,
     pub name: String,
     pub schema: Value,
+    /// Optional JSON Schema for the executor result.
+    pub output_schema: Option<Value>,
+    pub capabilities: ToolCapabilities,
+    /// Maximum number of executions in flight for this tool. `None` is unlimited.
+    pub max_concurrency: Option<usize>,
 }
 impl ToolSpec {
     pub fn new(name: impl Into<String>, schema: Value) -> Self {
@@ -19,7 +73,25 @@ impl ToolSpec {
             binding: "v1".into(),
             name: name.into(),
             schema,
+            output_schema: None,
+            capabilities: ToolCapabilities::default(),
+            max_concurrency: None,
         }
+    }
+
+    pub fn with_output_schema(mut self, schema: Value) -> Self {
+        self.output_schema = Some(schema);
+        self
+    }
+
+    pub fn with_capabilities(mut self, capabilities: ToolCapabilities) -> Self {
+        self.capabilities = capabilities;
+        self
+    }
+
+    pub fn with_max_concurrency(mut self, limit: usize) -> Self {
+        self.max_concurrency = Some(limit);
+        self
     }
 }
 

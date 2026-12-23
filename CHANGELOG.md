@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 — Tool safety controls（待发布）
+
+- 为工具增加 capability metadata，描述读取、写入、网络、秘密和破坏性影响。
+- 支持为每个工具声明输出 JSON Schema，运行时在保存 `ToolResult` 前校验执行器返回值。
+- 支持每个工具独立的最大并发数，等待许可时遵守运行取消，避免把等待中的调用误记为已执行。
+- 保持 `ToolSpec::new` 的旧行为，未配置输出 schema 和并发上限的工具继续按 1.0.0 规则运行。
+
 ## 1.0.0 — Stable API and Release Candidate（待发布）
 
 - 固化公共错误代码、恢复状态名称和完整会话校验 API。

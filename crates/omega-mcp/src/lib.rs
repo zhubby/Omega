@@ -1,4 +1,6 @@
-use omega::{AuthorizedAction, Builder, CancellationToken, Executor, ToolSpec, async_trait};
+use omega::{
+    AuthorizedAction, Builder, CancellationToken, Executor, ToolCapabilities, ToolSpec, async_trait,
+};
 use rmcp::{
     ServiceExt,
     model::{CallToolRequestParams, Tool},
@@ -78,7 +80,8 @@ impl Mcp {
             if tool.name.is_empty() || !names.insert(name.clone()) {
                 return Err("duplicate or empty MCP name".into());
             }
-            let mut spec = ToolSpec::new(name, Value::Object((*tool.input_schema).clone()));
+            let mut spec = ToolSpec::new(name, Value::Object((*tool.input_schema).clone()))
+                .with_capabilities(ToolCapabilities::network());
             let definition =
                 serde_json::to_vec(&(program, args, &tool)).map_err(|error| error.to_string())?;
             spec.binding = hex::encode(binding.clone().chain_update(definition).finalize());

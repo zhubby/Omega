@@ -85,7 +85,7 @@ Set `.model_timeout(Duration::from_secs(90))` and `.tool_timeout(Duration::from_
 | Component | What the host supplies |
 | --- | --- |
 | [`omega-core`](crates/omega-core/src/lib.rs) | Customize decisions with `RunLogic`. `State::apply` and `State::replay` reconstruct state in memory. `ExecuteNext` processes the next pending call in order. |
-| [`omega-runtime`](crates/omega-runtime/src/ports.rs) | Implement `Model`, `ContextBuilder`, `Policy`, or `Executor`. Register each executor with a `ToolSpec` and a JSON Schema. |
+| [`omega-runtime`](crates/omega-runtime/src/ports.rs) | Implement `Model`, `ContextBuilder`, `Policy`, or `Executor`. Register each executor with a `ToolSpec`, input/output JSON Schemas, capability metadata, and an optional per-tool concurrency limit. |
 | [`omega-rig`](crates/omega-rig/src/lib.rs) | Connect an OpenAI Chat or Anthropic Messages endpoint with `RigModel`. |
 | [`omega-mcp`](crates/omega-mcp/src/lib.rs) | Use `Mcp::connect` and `register` to expose namespaced tools from a trusted stdio server. |
 | [`omega-sqlite`](crates/omega-sqlite/src/lib.rs) | Persist sessions across process restarts with `SqliteStore`. |
@@ -413,7 +413,7 @@ New snapshot fields use defaults for older records. A legacy run gets a run ID a
 
 ### Release checks
 
-The workspace version is **1.0.0**. Use local source dependencies. The minimum supported Rust version, license, and public distribution channel remain open. The following checks run locally and do not publish artifacts.
+The workspace version is **1.1.0**. Use local source dependencies. The minimum supported Rust version, license, and public distribution channel remain open. The following checks run locally and do not publish artifacts.
 
 | Check | Command | What it verifies |
 | --- | --- | --- |

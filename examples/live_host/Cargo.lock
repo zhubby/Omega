@@ -397,7 +397,7 @@ checksum = "7faf4684e58845f735514afb09ff7404ab7c26faf9f4d84dbc783a691256ee07"
 dependencies = [
  "io-lifetimes 2.0.4",
  "rustix",
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -841,7 +841,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "174362052ac8354d7e0c8be593872c476f204f83e6c4987d9ba760a3d801de26"
 dependencies = [
  "io-lifetimes 3.0.2",
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1085,7 +1085,7 @@ dependencies = [
 
 [[package]]
 name = "omega"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "omega-core",
  "omega-runtime",
@@ -1093,7 +1093,7 @@ dependencies = [
 
 [[package]]
 name = "omega-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1102,7 +1102,7 @@ dependencies = [
 
 [[package]]
 name = "omega-live-host"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "omega",
  "omega-rig",
@@ -1114,7 +1114,7 @@ dependencies = [
 
 [[package]]
 name = "omega-rig"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-stream",
  "futures",
@@ -1128,7 +1128,7 @@ dependencies = [
 
 [[package]]
 name = "omega-runtime"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "cap-std",
@@ -1147,7 +1147,7 @@ dependencies = [
 
 [[package]]
 name = "omega-sqlite"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "omega-core",
  "omega-runtime",
@@ -2296,15 +2296,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "windows-sys"
-version = "0.101.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
-dependencies = [
- "windows-link 0.101.0",
-]
-
-[[package]]
 name = "windows-targets"
 version = "0.52.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2375,7 +2366,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "18e241e21bf0690cf99541caedf959c02c24f36f0bafec8f142ed4e6505ba774"
 dependencies = [
  "bitflags",
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

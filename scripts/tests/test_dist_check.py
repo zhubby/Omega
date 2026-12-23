@@ -18,7 +18,7 @@ import dist_check
 
 
 POLICY = Path(__file__).resolve().parents[1] / 'release-policy.json'
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 
 
 def write_json(path, value):
