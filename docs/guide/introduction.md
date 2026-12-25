@@ -19,7 +19,7 @@ See the [integration guide](roadmap-1.14.md) for model profiles, project rules, 
 - Tools can declare capabilities, validate executor output schemas, and limit per-tool concurrency.
 - CLI session commands provide offline list, inspection, replay, export, and explicit resume.
 - Model and tool deadlines preserve incomplete calls and uncertain effects safely.
-- Linux x86_64 and macOS arm64 run the offline CI checks.
+- CI runs the offline checks on Linux x86_64.
 - Runtime emits opt-in structured tracing events with redacted identifiers and payload sizes.
 - SQLite-backed session inspection reads command history in pages, and CLI replay can limit event output.
 - Read-only verification can validate a database without taking the writer lock or creating a missing file.

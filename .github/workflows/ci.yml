@@ -7,16 +7,8 @@ permissions:
 
 jobs:
   check:
-    name: ${{ matrix.os }} (${{ matrix.arch }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            arch: x86_64
-          - os: macos-15
-            arch: arm64
+    name: ubuntu-24.04 (x86_64)
+    runs-on: ubuntu-24.04
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
       CARGO_INCREMENTAL: "0"
@@ -26,15 +18,22 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - name: Check architecture and install Rust
         run: |
-          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "$(uname -m)" = x86_64
           rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
           rustc --version
           cargo --version
+      - name: Audit workspace and example dependencies
+        run: |
+          cargo install cargo-audit --locked --version 0.23.0
+          cargo audit --file Cargo.lock
+          cargo audit --no-fetch --file examples/rc_host/Cargo.lock
+          cargo audit --no-fetch --file examples/live_host/Cargo.lock
       - name: Install mdBook
         run: cargo install mdbook --version 0.4.52 --locked
       - name: Fetch locked dependencies for all workspaces
@@ -42,13 +41,32 @@ jobs:
           cargo fetch --locked
           cargo fetch --locked --manifest-path examples/rc_host/Cargo.toml
           cargo fetch --locked --manifest-path examples/live_host/Cargo.toml
+      - name: Check minimum Linux toolchain
+        run: |
+          rustup toolchain install 1.97.1 --profile minimal --no-self-update
+          cargo +1.97.1 check --workspace --all-targets --locked --offline
+      - name: Fetch v1.0 SDK dependencies
+        run: |
+          mkdir "$RUNNER_TEMP/omega-old"
+          git archive v1.0.0 Cargo.toml Cargo.lock crates apps examples/provider_probe | tar -x -C "$RUNNER_TEMP/omega-old"
+          cargo fetch --locked --manifest-path "$RUNNER_TEMP/omega-old/Cargo.toml"
           echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+      - name: Check v1.0 source and pending approvals
+        run: bash scripts/compat/verify.sh
       - name: Run workspace release checks
         run: sh scripts/release-check.sh
       - name: Build documentation
         run: sh scripts/docs-check.sh
       - name: Test release scripts
         run: python3 -B -m unittest discover -s scripts/tests -q
+      - name: Install and exercise all four programs
+        run: |
+          prefix="$RUNNER_TEMP/omega-prefix"
+          python3 -B scripts/install.py --prefix "$prefix"
+          for tool in omega omega-acp omega-tui omega-evals; do
+            "$prefix/bin/$tool" --version
+          done
+          "$prefix/bin/omega-evals" --suite --trials 3
       - name: Check standalone SDK hosts
         run: |
           for manifest in examples/rc_host/Cargo.toml examples/live_host/Cargo.toml; do

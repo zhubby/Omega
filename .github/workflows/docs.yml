@@ -11,8 +11,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -20,7 +18,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    outputs:
+      pages: ${{ steps.site.outputs.enabled }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -28,18 +28,30 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           components: rustfmt
-      - uses: actions/configure-pages@v5
       - name: Install mdBook
         run: cargo install mdbook --version 0.4.52 --locked
       - name: Build book
         run: sh scripts/docs-check.sh
+      - name: Check book and Pages availability
+        id: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -s target/book/index.html
+          enabled=$(gh api "repos/$GITHUB_REPOSITORY" --jq '.has_pages')
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: target/book
 
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    if: needs.build.outputs.pages == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

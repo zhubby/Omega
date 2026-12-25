@@ -400,7 +400,7 @@ sh scripts/docs-check.sh
 
 The release check runs formatting, Clippy with warnings denied, workspace tests, and doctests in order. For focused checks, run `cargo test --locked --offline -p omega-acp --test stdio` or `cargo run --locked --offline -p omega-rig --example workspace`.
 
-GitHub Actions runs the offline checks, script tests, standalone SDK checks and scripted restart on Linux x86_64 and macOS arm64 after fetching locked dependencies.
+GitHub Actions runs on Linux x86_64. It audits the three lockfiles and checks Rust 1.97.1, compatibility with v1.0.0, and the workspace and standalone SDKs. It also builds the documentation, installs all four programs and runs the offline evaluation suite.
 
 To exercise one persistent runtime with 1,000 sequential commands, run the [long-session workload](crates/omega-sqlite/examples/long_session.rs).
 
