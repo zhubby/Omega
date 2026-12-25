@@ -10,6 +10,7 @@ build-dir = "target/book"
 create-missing = false
 
 [output.html]
+theme = "docs/theme"
 git-repository-url = "https://github.com/zhubby/Omega"
 edit-url-template = "https://github.com/zhubby/Omega/edit/main/{path}"
 site-url = "/Omega/"

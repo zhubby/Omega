@@ -131,6 +131,7 @@ docs/README.md
 docs/SUMMARY.md
 docs/assets/omega-256.png
 docs/theme/custom.css
+docs/theme/favicon.png
 docs/guide/acp.md
 docs/guide/cli-and-mcp.md
 docs/guide/context-skills-subtasks.md
