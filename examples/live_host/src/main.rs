@@ -1,5 +1,5 @@
 use omega::*;
-use omega_rig::{Protocol, RigModel};
+use omega_rig::{RigModel, RigProtocol};
 use omega_sqlite::SqliteStore;
 use serde_json::{Value, json};
 use std::{
@@ -18,8 +18,32 @@ struct Counted {
 
 impl Model for Counted {
     fn stream(&self, request: ModelRequest, cancel: CancellationToken) -> ModelStream {
+        self.stream_observed(request, cancel, ModelObserver::default())
+    }
+
+    fn supports_images(&self) -> bool {
+        self.model.supports_images()
+    }
+
+    fn stream_observed(
+        &self,
+        request: ModelRequest,
+        cancel: CancellationToken,
+        observer: ModelObserver,
+    ) -> ModelStream {
+        self.stream_content(request, ContentHistory::default(), cancel, observer)
+    }
+
+    fn stream_content(
+        &self,
+        request: ModelRequest,
+        content: ContentHistory,
+        cancel: CancellationToken,
+        observer: ModelObserver,
+    ) -> ModelStream {
         self.requests.fetch_add(1, Ordering::SeqCst);
-        self.model.stream(request, cancel)
+        self.model
+            .stream_content(request, content, cancel, observer)
     }
 }
 
@@ -31,7 +55,9 @@ struct Lookup {
 
 fn provider_key(endpoint: &str, configured: Option<String>) -> Result<String, &'static str> {
     if endpoint.starts_with("https://") {
-        configured.ok_or("OMEGA_API_KEY is required for HTTPS live acceptance")
+        configured
+            .filter(|value| !value.trim().is_empty())
+            .ok_or("OMEGA_API_KEY is required for HTTPS live acceptance")
     } else {
         Ok("local".into())
     }
@@ -88,13 +114,12 @@ fn verify(
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let [directory, endpoint, model, protocol, receipt] = arguments.as_slice() else {
-        return Err("usage: omega-live-host NEW_WORK ENDPOINT MODEL chat|messages RECEIPT".into());
+        return Err(
+            "usage: omega-live-host NEW_WORK ENDPOINT MODEL chat|messages|responses|gemini RECEIPT"
+                .into(),
+        );
     };
-    let selected = match protocol.as_str() {
-        "chat" => Protocol::Chat,
-        "messages" => Protocol::Messages,
-        _ => return Err("unknown model protocol".into()),
-    };
+    let selected: RigProtocol = protocol.parse()?;
     let key = provider_key(endpoint, std::env::var("OMEGA_API_KEY").ok())?;
     let directory = PathBuf::from(directory);
     std::fs::create_dir_all(&directory)?;
@@ -107,7 +132,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let requests = Arc::new(AtomicUsize::new(0));
     let attempts = Arc::new(AtomicUsize::new(0));
     let runtime = Runtime::builder(Counted {
-        model: RigModel::new(selected, endpoint, model, &key),
+        model: RigModel::from_protocol(selected, endpoint, model, &key),
         requests: requests.clone(),
     })
     .store(Arc::new(SqliteStore::open(directory.join("runs.db"))?))
@@ -151,6 +176,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn counts_one_logical_request_for_each_content_stream() {
+        for protocol in ["chat", "messages", "responses", "gemini"] {
+            let model = Counted {
+                model: RigModel::from_protocol(
+                    protocol.parse().unwrap(),
+                    "http://127.0.0.1:1",
+                    "test",
+                    "local",
+                )
+                .with_vision(true),
+                requests: Arc::new(AtomicUsize::new(0)),
+            };
+            assert!(model.supports_images());
+            let request = ModelRequest {
+                history: vec![Event::Started("query".into())],
+                tools: vec![],
+            };
+            // Dropping the lazy streams before polling avoids any HTTP requests.
+            drop(model.stream_content(
+                request.clone(),
+                ContentHistory::default(),
+                CancellationToken::new(),
+                ModelObserver::default(),
+            ));
+            assert_eq!(model.requests.load(Ordering::SeqCst), 1);
+            drop(model.stream(request, CancellationToken::new()));
+            assert_eq!(model.requests.load(Ordering::SeqCst), 2);
+        }
+    }
+
+    #[test]
     fn https_live_acceptance_requires_a_configured_key() {
         assert_eq!(
             provider_key("https://provider.example/v1", None),
@@ -160,7 +216,10 @@ mod tests {
             provider_key("https://provider.example/v1", Some("secret".into())),
             Ok("secret".into())
         );
-        assert_eq!(provider_key("http://127.0.0.1:18991", None), Ok("local".into()));
+        assert_eq!(
+            provider_key("http://127.0.0.1:18991", None),
+            Ok("local".into())
+        );
     }
 
     fn completed() -> Vec<Event> {

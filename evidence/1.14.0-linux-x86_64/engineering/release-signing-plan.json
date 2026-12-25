@@ -1,0 +1,64 @@
+{
+  "algorithm": "RSA-PSS-SHA256",
+  "assets": {
+    "SHA256SUMS": {
+      "bytes": 391,
+      "sha256": "f0d2aa7e46340f4adc6153c69b1e03e9ab5b5aad37fdce12dd1499d75291c05c"
+    },
+    "omega-1.14.0-linux-x86_64.release.sig.json": {
+      "bytes": 1219,
+      "sha256": "2857af94023fdcda9c539c4730cd9eee6855124af2be9860ecf65118bf1e7e37"
+    },
+    "omega-1.14.0-linux-x86_64.tar.gz": {
+      "bytes": 43354049,
+      "sha256": "a6b62c2acaf1edffa0c3e7f0b8b49f8c87ddfef6105aa7782359d174c083721c"
+    },
+    "omega-1.14.0-public.pem": {
+      "bytes": 625,
+      "sha256": "970e582581b5749d70dd13b3f9426c5a319d5bb67f0986b111bf5b08492aa343"
+    },
+    "omega-1.14.0-source.tar.gz": {
+      "bytes": 613667,
+      "sha256": "4f5f8e996f2d28518808261ff30e8eb8ab1802db76694e016280b7f07b3d1805"
+    }
+  },
+  "commands": [
+    "python3 -B scripts/release_sign.py keygen --private-key /secure/omega-release-key.pem --public-key /secure/omega-release-public.pem",
+    "python3 -B scripts/release_sign.py sign /path/to/packages --private-key /secure/omega-release-key.pem --public-key /secure/omega-release-public.pem --output /path/to/omega-1.14.0-linux-x86_64.release.sig.json",
+    "python3 -B scripts/release_sign.py verify /path/to/packages --public-key /secure/omega-release-public.pem --signature /path/to/omega-1.14.0-linux-x86_64.release.sig.json"
+  ],
+  "controls": [
+    "refuse symlinked or oversized keys and signatures",
+    "require private/public key match before signing",
+    "refuse overwriting an existing signature or key",
+    "bind archive names, version, byte sizes, hashes, manifest hash and trusted public-key fingerprint",
+    "reject archive, manifest, key and signature tampering",
+    "never upload, publish, or treat generated test keys as release keys"
+  ],
+  "format": "omega-release-signing-plan-v1",
+  "key_id": "sha256:17cf675a88337a52508b4474b63a06ede4eb9c0c28a3cc9224b5a99eaaff26b4",
+  "key_size_bits": 3072,
+  "key_storage": "Private key held outside the repository. Authenticate the published public key with its independent SHA-256 SPKI fingerprint.",
+  "manifest_sha256": "7b0c8ee94e2dd52ed4feb6aff83646e7d28850828ed7e8d4f0d3c0a7c2118f9d",
+  "release_decision": "The maintainer authorized production signing and publication of Omega 1.14.0 on GitHub for Linux x86_64.",
+  "script": "scripts/release_sign.py",
+  "signature_format": "omega-release-signature-v2",
+  "signed_payload": "canonical output of scripts/integrity.py for exactly the source and linux-x86_64 archives",
+  "status": "signed_and_verified",
+  "target": {
+    "machine": "x86_64",
+    "system": "Linux"
+  },
+  "tests": {
+    "command": "python3 -B -m unittest scripts.tests.test_release_sign -v",
+    "coverage": [
+      "valid signature",
+      "package tampering",
+      "key mismatch",
+      "signature overwrite",
+      "CLI verification and malformed signature"
+    ],
+    "result": "3 passed"
+  },
+  "verified_at": "2026-12-25T02:59:55.381475+00:00"
+}

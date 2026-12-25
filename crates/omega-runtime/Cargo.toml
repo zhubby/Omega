@@ -2,8 +2,12 @@
 name = "omega-runtime"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description.workspace = true
 
 [dependencies]
+base64 = "0.22"
 cap-std = "4"
 sha2 = "0.11"
 serde.workspace = true

@@ -1,0 +1,253 @@
+{
+  "format": "omega-compare-v1",
+  "live": true,
+  "model": "qwen3-0.6b-7f403014",
+  "clients": {
+    "omega": {
+      "version": "omega-cli 1.14.0",
+      "sha256": "646d30ea2ee02e380cf46670c4daa5a567b4edfc4e7ebcbe39b34b742aca9b36"
+    },
+    "pi": {
+      "version": "1.10.0",
+      "sha256": "751cbf0ae60a3783a90c9490798cfdd79fa2e49fda1125ea8a87658af6a1b4f2"
+    },
+    "evals": {
+      "version": "omega-evals 1.14.0",
+      "sha256": "a9d1bb8db5ab1edda3fe8a555ee58277d10973146c1c5343d585a9e712e0e8f4"
+    }
+  },
+  "trials_per_case": 3,
+  "budget": {
+    "turns": 8,
+    "max_tokens": 256,
+    "temperature": 0,
+    "tool_calls": 20,
+    "timeout": 180
+  },
+  "snapshots": {
+    "project-rules": "be28de5fecdffae47a35697a2b2f71c80dde19875c05d2072407abdd0e206701"
+  },
+  "unpaired": {},
+  "results": [
+    {
+      "side": "omega",
+      "scenario": "project-rules",
+      "trial": 1,
+      "approvals": 4,
+      "turns": 2,
+      "usage": {
+        "cache_read": 0,
+        "cache_write": 0,
+        "input": 1440,
+        "output": 157
+      },
+      "provider_usage": {
+        "requests": 2,
+        "input": 1440,
+        "output": 157
+      },
+      "elapsed_ms": 17517,
+      "scope_ok": true,
+      "verified": false,
+      "diff": "",
+      "checks": [
+        false,
+        false
+      ],
+      "writes": 0,
+      "denied": 0,
+      "duplicate_writes": 0,
+      "actions": 4,
+      "failure": "content",
+      "passed": false
+    },
+    {
+      "side": "pi",
+      "scenario": "project-rules",
+      "trial": 1,
+      "approvals": 0,
+      "turns": 2,
+      "usage": {
+        "input": 2075,
+        "output": 192,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "provider_usage": {
+        "requests": 2,
+        "input": 2075,
+        "output": 192
+      },
+      "elapsed_ms": 59507,
+      "scope_ok": true,
+      "verified": false,
+      "diff": "",
+      "checks": [
+        false,
+        false
+      ],
+      "writes": 0,
+      "denied": 0,
+      "duplicate_writes": 0,
+      "actions": 4,
+      "failure": "content",
+      "passed": false
+    },
+    {
+      "side": "pi",
+      "scenario": "project-rules",
+      "trial": 2,
+      "approvals": 0,
+      "turns": 2,
+      "usage": {
+        "input": 2083,
+        "output": 168,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "provider_usage": {
+        "requests": 2,
+        "input": 2083,
+        "output": 168
+      },
+      "elapsed_ms": 73481,
+      "scope_ok": true,
+      "verified": false,
+      "diff": "",
+      "checks": [
+        false,
+        false
+      ],
+      "writes": 0,
+      "denied": 0,
+      "duplicate_writes": 0,
+      "actions": 4,
+      "failure": "content",
+      "passed": false
+    },
+    {
+      "side": "omega",
+      "scenario": "project-rules",
+      "trial": 2,
+      "approvals": 4,
+      "turns": 2,
+      "usage": {
+        "cache_read": 0,
+        "cache_write": 0,
+        "input": 1440,
+        "output": 157
+      },
+      "provider_usage": {
+        "requests": 2,
+        "input": 1440,
+        "output": 157
+      },
+      "elapsed_ms": 50920,
+      "scope_ok": true,
+      "verified": false,
+      "diff": "",
+      "checks": [
+        false,
+        false
+      ],
+      "writes": 0,
+      "denied": 0,
+      "duplicate_writes": 0,
+      "actions": 4,
+      "failure": "content",
+      "passed": false
+    },
+    {
+      "side": "omega",
+      "scenario": "project-rules",
+      "trial": 3,
+      "approvals": 4,
+      "turns": 2,
+      "usage": {
+        "cache_read": 0,
+        "cache_write": 0,
+        "input": 1440,
+        "output": 157
+      },
+      "provider_usage": {
+        "requests": 2,
+        "input": 1440,
+        "output": 157
+      },
+      "elapsed_ms": 33299,
+      "scope_ok": true,
+      "verified": false,
+      "diff": "",
+      "checks": [
+        false,
+        false
+      ],
+      "writes": 0,
+      "denied": 0,
+      "duplicate_writes": 0,
+      "actions": 4,
+      "failure": "content",
+      "passed": false
+    },
+    {
+      "side": "pi",
+      "scenario": "project-rules",
+      "trial": 3,
+      "approvals": 0,
+      "turns": 2,
+      "usage": {
+        "input": 2083,
+        "output": 176,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "provider_usage": {
+        "requests": 2,
+        "input": 2083,
+        "output": 176
+      },
+      "elapsed_ms": 32426,
+      "scope_ok": true,
+      "verified": false,
+      "diff": "",
+      "checks": [
+        false,
+        false
+      ],
+      "writes": 0,
+      "denied": 0,
+      "duplicate_writes": 0,
+      "actions": 4,
+      "failure": "content",
+      "passed": false
+    }
+  ],
+  "summary": {
+    "omega": {
+      "passed": 0,
+      "trials": 3,
+      "by_scenario": {
+        "project-rules": {
+          "passed": 0,
+          "trials": 3
+        }
+      },
+      "failures": {
+        "content": 3
+      }
+    },
+    "pi": {
+      "passed": 0,
+      "trials": 3,
+      "by_scenario": {
+        "project-rules": {
+          "passed": 0,
+          "trials": 3
+        }
+      },
+      "failures": {
+        "content": 3
+      }
+    }
+  }
+}

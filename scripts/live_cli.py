@@ -1,11 +1,12 @@
 import argparse
 import json
+import os
 from pathlib import Path
 import secrets
 import subprocess
 import sys
 
-from live_support import local_endpoint
+from live_support import PROTOCOLS, provider_endpoint
 from rc_support import save_report
 
 
@@ -41,6 +42,17 @@ def verify_completed(events, tool, receipt, allow):
 
 
 def accept_cli(binary, source, endpoint, model, protocol, work, timeout):
+    endpoint = provider_endpoint(endpoint)
+    if protocol not in PROTOCOLS:
+        raise ValueError('Unsupported live protocol')
+    environment = os.environ.copy()
+    if endpoint.startswith('http://'):
+        environment.pop('OMEGA_API_KEY', None)
+    api_key = environment.get('OMEGA_API_KEY')
+
+    def redact(value):
+        return value.replace(api_key, '[redacted]') if api_key else value
+
     work = Path(work)
     work.mkdir(parents=True, exist_ok=False)
     results = {}
@@ -53,39 +65,37 @@ def accept_cli(binary, source, endpoint, model, protocol, work, timeout):
         prompt = (f'Use {tool} once with empty arguments now. After receiving a successful result, '
                   'include its tracking code in the final answer. Never guess the code. '
                   'If the tool is denied, do not retry or call any tool again; explain the denial.')
-        command = [str(binary), '--json', '--endpoint', local_endpoint(endpoint), '--model', model,
+        command = [str(binary), '--json', '--endpoint', endpoint, '--model', model, '--protocol', protocol,
                    '--db', str(directory / 'runs.db'), '--id', 'live-1', '--mcp', sys.executable,
                    '--arg', str(source / 'scripts/live_mcp.py'), '--arg', str(directory),
                    '--arg', mode, '--arg', receipt]
-        if protocol == 'messages':
-            command.append('--messages')
         command.append(prompt)
 
         def invoke(label, extra=()):
             try:
-                result = subprocess.run(command + list(extra), cwd=directory, capture_output=True,
+                result = subprocess.run(command + list(extra), cwd=directory, env=environment, capture_output=True,
                                         text=True, timeout=timeout)
             except subprocess.TimeoutExpired as error:
                 for suffix, contents in [('stdout', error.stdout), ('stderr', error.stderr)]:
                     if isinstance(contents, bytes):
                         contents = contents.decode(errors='replace')
-                    (directory / f'{label}.{suffix}').write_text(contents or '')
+                    (directory / f'{label}.{suffix}').write_text(redact(contents or ''))
                 save_report(work / 'timeout.json', {'timed_out': True, 'exit_code': 124,
                                                    'scenario': scenario, 'command': label})
                 raise SystemExit(124) from error
-            (directory / f'{label}.stdout').write_text(result.stdout)
-            (directory / f'{label}.stderr').write_text(result.stderr)
+            (directory / f'{label}.stdout').write_text(redact(result.stdout))
+            (directory / f'{label}.stderr').write_text(redact(result.stderr))
             events = [json.loads(line) for line in result.stdout.splitlines()]
             return result, events
 
         waiting, pending_events = invoke('pending')
         if waiting.returncode != 20:
             raise ValueError(f'{scenario}: CLI must request approval, got exit {waiting.returncode}')
-        key = verify_waiting(pending_events, json.loads(waiting.stderr), tool)
+        ticket_key = verify_waiting(pending_events, json.loads(waiting.stderr), tool)
         if any((directory / name).exists() for name in ['note.txt', 'calls.txt']):
             raise ValueError('Tool side effect occurred before approval')
         allow = scenario != 'deny'
-        completed, events = invoke('decision', ['--approve' if allow else '--reject', key])
+        completed, events = invoke('decision', ['--approve' if allow else '--reject', ticket_key])
         if completed.returncode != 0:
             raise ValueError(f'{scenario}: CLI decision did not complete, got exit {completed.returncode}')
         if events[:len(pending_events)] != pending_events:
@@ -123,7 +133,7 @@ def main():
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--endpoint', required=True)
     parser.add_argument('--model', required=True)
-    parser.add_argument('--protocol', choices=['chat', 'messages'], required=True)
+    parser.add_argument('--protocol', choices=PROTOCOLS, required=True)
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--timeout', type=int, default=90)
     options = parser.parse_args()

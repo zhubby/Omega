@@ -7,7 +7,8 @@ import re
 from urllib.parse import urlsplit
 
 from dist_check import STAGES as DIST_STAGES
-from dist_support import DECISIONS, checked_file, safe_relative, unpack_bundle, validate_tools
+from install import TOOLS
+from dist_support import DECISIONS, NATIVE_TARGETS, checked_file, safe_relative, unpack_bundle, validate_tools
 from rc_support import build_environment, fingerprint
 
 
@@ -15,6 +16,7 @@ ACP_SCENARIOS = (
     'initialize', 'new_prompt', 'approval_allow', 'approval_deny',
     'workspace_boundary', 'reconnect_no_replay',
 )
+PROTOCOLS = ('chat', 'messages', 'responses', 'gemini')
 
 
 def local_endpoint(value):
@@ -29,21 +31,63 @@ def local_endpoint(value):
 
 
 def provider_endpoint(value):
-    if not value or any(character.isspace() for character in value) or '?' in value or '#' in value:
+    if (not isinstance(value, str) or not value or not value.isprintable()
+            or any(character.isspace() for character in value) or any(c in value for c in '?#\\')):
         raise ValueError('Use an HTTP(S) endpoint without credentials, query or fragment')
-    parsed = urlsplit(value)
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        raise ValueError('Invalid provider URL or port') from None
     if parsed.username is not None or parsed.password is not None or not parsed.hostname:
         raise ValueError('Endpoint credentials and missing hosts are not allowed')
     if parsed.scheme == 'http':
         return local_endpoint(value)
-    if parsed.scheme != 'https' or parsed.port is not None and not (1 <= parsed.port <= 65535):
+    if parsed.scheme != 'https' or port == 0 or parsed.netloc.endswith(':'):
         raise ValueError('Use an explicitly ported HTTP loopback or HTTPS provider endpoint')
-    return value.rstrip('/')
+    return parsed.geturl().rstrip('/')
 
 
-def live_environment(target, include_api_key=False):
+def check_label(value):
+    if (not isinstance(value, str) or not value.strip() or len(value) > 256
+            or not value.isprintable() or value.startswith('-')):
+        raise ValueError('Model/version labels must be nonempty single-line values of at most 256 characters')
+
+
+def load_providers(path):
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError('Duplicate field in provider configuration')
+        return fields
+
+    profiles = json.loads(Path(path).read_text(encoding='utf-8'), object_pairs_hook=unique_fields)
+    if not isinstance(profiles, dict) or not profiles or not profiles.keys() <= set(PROTOCOLS):
+        raise ValueError('Expected a JSON object keyed by chat, messages, responses or gemini')
+    sources = {}
+    for profile in profiles.values():
+        required = {'endpoint', 'model', 'provider_label'}
+        if (not isinstance(profile, dict) or not required <= profile.keys()
+                or profile.keys() - required - {'key_env'}):
+            raise ValueError('Use endpoint, model, provider_label and (for HTTPS only) key_env')
+        profile['endpoint'] = endpoint = provider_endpoint(profile['endpoint'])
+        check_label(profile['model'])
+        check_label(profile['provider_label'])
+        if endpoint.startswith('https://'):
+            name = profile.get('key_env')
+            if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name):
+                raise ValueError('HTTPS requires a credential environment variable name in key_env')
+            if sources.setdefault(name, endpoint) != endpoint:
+                raise ValueError('A credential variable cannot be shared across different provider endpoints')
+        elif 'key_env' in profile:
+            raise ValueError('Local providers cannot use key_env')
+    return profiles
+
+
+def live_environment(target, include_api_key=False, key_envs=()):
     environment = {key: value for key, value in build_environment(target).items()
-                   if key.lower() not in {'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy'}}
+                   if key.lower() not in {'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy'}
+                   and key not in key_envs and not key.endswith('_API_KEY')}
     if include_api_key and os.environ.get('OMEGA_API_KEY'):
         environment['OMEGA_API_KEY'] = os.environ['OMEGA_API_KEY']
     environment.update(NO_PROXY='localhost,127.0.0.1,::1', no_proxy='localhost,127.0.0.1,::1')
@@ -67,7 +111,7 @@ def unpack_distribution(root, destination):
             raise ValueError(f'Contradictory passed distribution stage: {name}')
     policy = report['policy']
     if (policy.get('format') != 'omega-delivery-policy-v1'
-            or policy.get('target') != {'system': 'Darwin', 'machine': 'arm64', 'label': 'darwin-arm64'}
+            or policy.get('target') not in NATIVE_TARGETS
             or policy.get('decisions') != DECISIONS or policy.get('msrv') != 'unverified'
             or policy.get('deliverables') != ['source', 'binaries']
             or policy.get('sdk_installation') != 'source-path'
@@ -111,10 +155,10 @@ def unpack_distribution(root, destination):
         raise ValueError('Unpacked source identity does not match distribution')
     binary_entries = packages['binaries']['files']
     if {entry['path'] for entry in binary_entries} != {
-            'bin/omega', 'bin/omega-acp', 'BUILD-INFO.json', 'GUIDE.md', 'BUNDLE-MANIFEST.json'}:
+            *(f'bin/{name}' for name in TOOLS), 'BUILD-INFO.json', 'GUIDE.md', 'BUNDLE-MANIFEST.json'}:
         raise ValueError('Unexpected binary package content')
     binaries = Path(destination) / 'binaries/bin'
-    for name in ['omega', 'omega-acp']:
+    for name in TOOLS:
         if not os.access(binaries / name, os.X_OK):
             raise ValueError('Package binary is not executable')
     return {

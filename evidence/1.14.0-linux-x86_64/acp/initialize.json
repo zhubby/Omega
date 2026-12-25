@@ -1,0 +1,32 @@
+{
+  "session_id": "92996cb6-dc59-43f2-88ad-24e771d050df",
+  "scenario": "initialize",
+  "negotiation": {
+    "session": "92996cb6-dc59-43f2-88ad-24e771d050df",
+    "files": {
+      "note.txt": false,
+      "denied.txt": false,
+      "../outside.txt": false
+    },
+    "agent": {
+      "name": "omega",
+      "version": "1.14.0"
+    },
+    "neovim": 5349,
+    "capabilities": {
+      "loadSession": true,
+      "promptCapabilities": {
+        "embeddedContext": true
+      }
+    },
+    "pid": 5358,
+    "protocol": 1,
+    "version": "0.12.6+v0.12.6",
+    "client": {
+      "name": "Agentic.nvim",
+      "version": "0.0.1"
+    }
+  },
+  "plugin_commit": "cbc1fc974aca2891fe3e50c37e0f9458de3bef79",
+  "binary_sha256": "b2a9ada2313b312a9ecadbb2051dadf184d1791b3395ec3a22a0acef2d392b62"
+}

@@ -1,0 +1,38 @@
+{
+  "artifacts_ok": true,
+  "blocking_reasons": [],
+  "channel": {
+    "approval_reference": "personal-project-maintainer-attestation-1.14.0",
+    "approved_at": "2026-12-25T09:23:32+08:00",
+    "approved_by": "project-maintainer-self-attestation",
+    "artifacts": [
+      "source",
+      "binaries"
+    ],
+    "name": "controlled_github_release",
+    "public_key_distribution": "independent_authenticated_channel",
+    "rollback": "withdraw release, revoke announcement, and restore the previous version",
+    "signature_required": true,
+    "status": "accepted_by_maintainer",
+    "target": "linux-x86_64"
+  },
+  "checked_at": "2026-12-25T03:03:28.308579+00:00",
+  "format": "omega-channel-precheck-v1",
+  "packages": [
+    {
+      "bytes": 43354049,
+      "name": "omega-1.14.0-linux-x86_64.tar.gz",
+      "sha256": "a6b62c2acaf1edffa0c3e7f0b8b49f8c87ddfef6105aa7782359d174c083721c"
+    },
+    {
+      "bytes": 613667,
+      "name": "omega-1.14.0-source.tar.gz",
+      "sha256": "4f5f8e996f2d28518808261ff30e8eb8ab1802db76694e016280b7f07b3d1805"
+    }
+  ],
+  "publication_ready": true,
+  "publication_status": "ready_for_upload",
+  "signing_procedure_ok": true,
+  "status": "passed",
+  "target_ok": true
+}

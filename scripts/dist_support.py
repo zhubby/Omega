@@ -1,4 +1,5 @@
 import hashlib
+from install import TOOLS
 import io
 import json
 from pathlib import Path, PurePosixPath
@@ -30,7 +31,8 @@ def safe_relative(name):
         raise ValueError(f'Invalid relative path: {name}')
     for part in path.parts:
         if (part in {'target', '__pycache__', 'node_modules'}
-                or (part.startswith('.') and name not in {'.gitignore', 'source/.gitignore'})):
+                or (part.startswith('.') and name not in {'.gitignore', 'source/.gitignore',
+                                                             '.cargo/config.toml', 'source/.cargo/config.toml'})):
             raise ValueError(f'Excluded path: {name}')
     return path
 
@@ -50,11 +52,18 @@ def checked_file(root, name):
     return path
 
 
-def load_policy(path):
+NATIVE_TARGETS = (
+    {'system': 'Linux', 'machine': 'x86_64', 'label': 'linux-x86_64'},
+)
+
+
+def load_policy(path, native=None):
     policy = json.loads(Path(path).read_text())
+    if native and native['system'] == 'Linux':
+        policy = policy | policy['linux']
     if (policy.get('format') != 'omega-delivery-policy-v1'
             or not re.fullmatch(r'\d+\.\d+\.\d+', policy.get('product_version', ''))
-            or policy.get('target') != {'system': 'Darwin', 'machine': 'arm64', 'label': 'darwin-arm64'}
+            or policy.get('target') not in NATIVE_TARGETS
             or policy.get('deliverables') != ['source', 'binaries']
             or policy.get('sdk_installation') != 'source-path'
             or policy.get('msrv') != 'unverified' or policy.get('decisions') != DECISIONS):
@@ -128,7 +137,7 @@ def validate_rc(root, policy):
     if version is None or version[1] != policy['product_version']:
         raise ValueError('Source version does not match delivery policy')
     artifacts = report.get('artifacts', {})
-    if set(artifacts) != {'omega', 'omega-acp', 'omega-rc-host'}:
+    if set(artifacts) != {*TOOLS, 'omega-rc-host'}:
         raise ValueError('RC artifact set is incomplete')
     for name, artifact in artifacts.items():
         path = checked_file(root, f'artifacts/{name}')
@@ -195,12 +204,12 @@ def create_packages(validated, destination):
             'Source: sh source/scripts/release-check.sh (cached Cargo dependencies required).\n'
             'SDK: source/examples/rc_host uses public source-path crates.\n'
             if kind == 'source' else
-            'Binaries: ./bin/omega --help and ./bin/omega-acp --help.\n'
+            'Run ./bin/omega --help, ./bin/omega-acp --help, ./bin/omega-tui --demo or ./bin/omega-evals.\n'
         )
         guide = (
             '# Omega local delivery rehearsal\n\n'
             'Not a public release. License and public distribution are unresolved.\n'
-            'Only Darwin arm64 with the recorded toolchain was tested; no MSRV promise.\n'
+            'See BUILD-INFO.json for the tested native target and toolchain.\n'
             'Checksums verify consistency, not authenticity. Only run trusted code.\n\n'
             f'{instructions}'
             'Runtime data is plaintext; use a controlled workspace and database directory.\n'
@@ -213,7 +222,7 @@ def create_packages(validated, destination):
                     checked_file(root / 'source', entry['path']), entry, False,
                 )
         else:
-            for name in ['omega', 'omega-acp']:
+            for name in TOOLS:
                 files[f'bin/{name}'] = (
                     checked_file(root, f'artifacts/{name}'), validated['artifacts'][name], True,
                 )

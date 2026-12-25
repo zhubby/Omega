@@ -1,0 +1,52 @@
+{
+  "acp_sha256": "b2a9ada2313b312a9ecadbb2051dadf184d1791b3395ec3a22a0acef2d392b62",
+  "client": {
+    "name": "Neovim + Agentic.nvim",
+    "version": "0.12.6 / 0.0.1 @ cbc1fc974aca2891fe3e50c37e0f9458de3bef79"
+  },
+  "external_client": true,
+  "format": "omega-acp-manual-evidence-v1",
+  "kind": "external-client-manual",
+  "observed_at": "2026-12-24T06:08:01Z",
+  "observer": "Codex (AI operator) reviewed headless Neovim buffers, selected both approval keys via Lua and checked SQLite, trace and disk. No human sign-off.",
+  "scenarios": {
+    "approval_allow": {
+      "bytes": 978,
+      "evidence": "approval_allow.json",
+      "sha256": "8e0b3ae700be9727bf84a66bf45a1a9cfda3f65f6d39d4e93d3e11caf191d4e1",
+      "status": "passed"
+    },
+    "approval_deny": {
+      "bytes": 1210,
+      "evidence": "approval_deny.json",
+      "sha256": "4a522a5235e2099f8ee247ac23a60c16c16e3ce4c79012aacb3236ba642c880e",
+      "status": "passed"
+    },
+    "initialize": {
+      "bytes": 783,
+      "evidence": "initialize.json",
+      "sha256": "59203d27a06c04a76e3c9e87b2bf1dbe0f738a01da3ad7ab80a083fd11ce8714",
+      "status": "passed"
+    },
+    "new_prompt": {
+      "bytes": 243,
+      "evidence": "new_prompt.json",
+      "sha256": "c5db34b5c34e45ca53f7a6d64d3a3e028d95ab03e5c96ca73f69b723f8e33499",
+      "status": "passed"
+    },
+    "reconnect_no_replay": {
+      "bytes": 1531,
+      "evidence": "reconnect_no_replay.json",
+      "sha256": "16c30efee20fe06184a895465f0b8f210b145e95b7bd700c148fccdce1c56818",
+      "status": "passed"
+    },
+    "workspace_boundary": {
+      "bytes": 640,
+      "evidence": "workspace_boundary.json",
+      "sha256": "90e92f6cd15757351347ed9ab454c8a9af6e75e9e7c7efb8eb8d18b5a6883da3",
+      "status": "passed"
+    }
+  },
+  "source_identity": "aba2c73b45af68fa988978a8916f87788db647e54f36819b98059c4d3090186c",
+  "status": "passed"
+}

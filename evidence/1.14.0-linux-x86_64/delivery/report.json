@@ -1,0 +1,151 @@
+{
+  "binding": {
+    "acp_sha256": "b2a9ada2313b312a9ecadbb2051dadf184d1791b3395ec3a22a0acef2d392b62",
+    "distribution_report": {
+      "bytes": 59291,
+      "sha256": "2712b4ec86597efb9cc5ba30aca13ada1cf075053cf66752354058a542fc0cf4"
+    },
+    "packages": {
+      "binaries": {
+        "bytes": 43835036,
+        "name": "omega-1.14.0-linux-x86_64.tar.gz",
+        "sha256": "05f0535082975408b2544d0da880592a46c1a7e27ff373cdad541c11aad3badc"
+      },
+      "source": {
+        "bytes": 553318,
+        "name": "omega-1.14.0-source.tar.gz",
+        "sha256": "5f314f2adcef4a485796b19a598ff07d7da267cc60feabe116efb0e079c8e5e2"
+      }
+    },
+    "source_identity": "aba2c73b45af68fa988978a8916f87788db647e54f36819b98059c4d3090186c"
+  },
+  "databases": {
+    "before": {
+      "events": 3,
+      "integrity": "ok",
+      "revision": 4,
+      "runs": 1,
+      "version": 3
+    },
+    "before-backup": {
+      "events": 3,
+      "integrity": "ok",
+      "revision": 4,
+      "runs": 1,
+      "version": 3
+    },
+    "legacy_migration": {
+      "after": {
+        "events": 5,
+        "integrity": "ok",
+        "revision": 6,
+        "runs": 2,
+        "version": 3
+      },
+      "fixture": "legacy-v1-completed",
+      "fixture_file": {
+        "bytes": 2850,
+        "sha256": "28d725ef40cee2bdda526279e7dd07d766f1f2f4f81aa90143cdd77a939f9fdb"
+      },
+      "original_version": 1,
+      "verified": {
+        "events": 5,
+        "revision": 6,
+        "runs": 2,
+        "status": "completed",
+        "valid": true
+      }
+    },
+    "restored": {
+      "events": 3,
+      "integrity": "ok",
+      "revision": 4,
+      "runs": 1,
+      "version": 3
+    },
+    "upgraded": {
+      "events": 6,
+      "integrity": "ok",
+      "revision": 8,
+      "runs": 2,
+      "version": 3
+    },
+    "verified_upgrade": {
+      "events": 6,
+      "revision": 8,
+      "runs": 2,
+      "status": "completed",
+      "valid": true
+    }
+  },
+  "finished_at": "2026-12-24T06:43:03.332476+00:00",
+  "format": "omega-native-delivery-v1",
+  "installed": {
+    "omega": "1.14.0",
+    "omega-acp": "1.14.0",
+    "omega-evals": "1.14.0",
+    "omega-tui": "1.14.0"
+  },
+  "previous": {
+    "binaries": {
+      "omega": "49a2d8ad5bb852eb0ebc1c850bb1ab67a37c64d5d4323c934315dfeb5b297454",
+      "omega-acp": "ba9a371c43537d40eec2cabd108f22934b8cef3d096781cd931b6584a0e7a166",
+      "omega-evals": "21ded3449d8b77b87af13c2aacecddadf5e3ac0ffc770fc0dc90e913a61fb94c",
+      "omega-tui": "26f508d7d592d02d4e424c5c05ab89cac5dae1b86d4563fc8344df950e052cab"
+    },
+    "versions": {
+      "omega": "1.9.0",
+      "omega-acp": "1.9.0",
+      "omega-evals": "1.9.0",
+      "omega-tui": "1.9.0"
+    }
+  },
+  "publication_ready": false,
+  "python": "3.13.16",
+  "sqlite": "3.53.1",
+  "started_at": "2026-12-24T06:42:51.320568+00:00",
+  "status": "passed",
+  "target": {
+    "label": "linux-x86_64",
+    "machine": "x86_64",
+    "system": "Linux"
+  },
+  "test_signature": {
+    "changed_archives_rejected": [
+      "omega-1.14.0-linux-x86_64.tar.gz",
+      "omega-1.14.0-source.tar.gz"
+    ],
+    "manifest": {
+      "bytes": 316,
+      "sha256": "cf14d40ac88ecf33219c6ce090c8e43420eb3b609a69fba529360b8f885c9f7c"
+    },
+    "openssl": "OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)",
+    "public_key": {
+      "bytes": 451,
+      "sha256": "75467a5313aa9c6be338a8d88550e2598245e0488e1ae5b2f10bbca8456ad1e6"
+    },
+    "scope": "Ephemeral RSA-2048/SHA-256 verification exercise only. No release authorization.",
+    "signature": {
+      "bytes": 256,
+      "sha256": "9c8464b9e999cae1f246276a84fb5fe3d64a349a924bf65dfbeef8222413f434"
+    },
+    "verified": true
+  },
+  "upgrade": {
+    "active": "1.14.0",
+    "backup": {
+      "bytes": 20480,
+      "sha256": "b166939a32a63130987768cd6565926863d062c76d1d22bb0fc3ddf39e3660ff"
+    },
+    "binaries": {
+      "omega": "646d30ea2ee02e380cf46670c4daa5a567b4edfc4e7ebcbe39b34b742aca9b36",
+      "omega-acp": "b2a9ada2313b312a9ecadbb2051dadf184d1791b3395ec3a22a0acef2d392b62",
+      "omega-evals": "a9d1bb8db5ab1edda3fe8a555ee58277d10973146c1c5343d585a9e712e0e8f4",
+      "omega-tui": "2f833347023fc0529ff7360ee2eaae8b1dbd39611ed1cc4abf0f1c884c26ef13"
+    },
+    "old": "1.9.0",
+    "restored": true,
+    "rollback": true,
+    "upgrade": true
+  }
+}

@@ -16,7 +16,7 @@ requests = []
 class Model(BaseHTTPRequestHandler):
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        requests.append(request)
+        self.server.requests.append(request)
         last = request['messages'][-1]
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream')
@@ -31,6 +31,9 @@ class Model(BaseHTTPRequestHandler):
         if last['role'] == 'tool':
             chunk({'content': 'finished'})
             chunk({}, 'stop')
+        elif request['model'] == 'fixture-vision':
+            chunk({'content': 'image received'})
+            chunk({}, 'stop')
         elif last['content'] == 'stall':
             chunk({'content': 'incomplete'})
             release_stalled_response.wait(8)
@@ -43,7 +46,9 @@ class Model(BaseHTTPRequestHandler):
         else:
             path = '../outside' if last['content'] == 'escape' else 'note.txt'
             function = dict(name='read_file', arguments=json.dumps(dict(path=path)))
-            if last['content'] == 'edit':
+            if last['content'] == 'extension':
+                function = dict(name='ext__fixture__lost', arguments='{}')
+            elif last['content'] == 'edit':
                 function = dict(name='replace_text', arguments=json.dumps(dict(path=path, old_text='NOTE_CONTENT', new_text='EDITED')))
             elif last['content'] == 'create':
                 function = dict(name='create_file', arguments=json.dumps(dict(path='new.txt', text='CREATED')))
@@ -108,6 +113,7 @@ def permission():
 
 
 server = ThreadingHTTPServer(('127.0.0.1', 0), Model)
+server.requests = requests
 threading.Thread(target=server.serve_forever, daemon=True).start()
 with tempfile.TemporaryDirectory() as folder:
     root = Path(folder).resolve()
@@ -497,3 +503,116 @@ with tempfile.TemporaryDirectory() as folder:
             recovery(*resolve, '--outcome', 'failure', '--reason', 'no file published')
             assert not (root / 'new.txt').exists()
         assert len(requests) == before
+
+    # An interrupted extension call stays unresolved. Offline inspection must
+    # neither restart the extension nor trust a different manifest.
+    starts = root / 'starts'
+    extension = root / 'extension.json'
+    extension.write_text(json.dumps(dict(extensions=[dict(
+        namespace='fixture', program=sys.executable,
+        args=['-c', 'import sys; open(sys.argv[1], "a").write("start\\n"); sys.stdin.readline()', str(starts)],
+        tools=[dict(name='lost', schema={'type': 'object'})])])))
+    external_base = [sys.argv[1], '--db', str(root / 'external.db'), '--extensions', str(extension),
+                     '--endpoint', f'http://127.0.0.1:{server.server_port}']
+    process = subprocess.Popen(external_base, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               bufsize=0, cwd=root)
+    try:
+        send('initialize', dict(protocolVersion=1), 60)
+        until(60)
+        send('session/new', params, 61)
+        session = until(61)[0]['sessionId']
+        prompt('extension', 62)
+        req = permission()
+        write(dict(jsonrpc='2.0', id=req['id'], result=dict(outcome=dict(outcome='selected', optionId='allow'))))
+        while True:
+            response = read()
+            if response.get('id') == 62:
+                assert response['error']['code'] == -32003, response
+                break
+            assert response['method'] == 'session/update'
+    finally:
+        process.stdin.close()
+        process.wait(timeout=5)
+    selector = ['--session', session, '--cwd', str(root)]
+    base = external_base + ['--workspace-root', str(root)]
+    inspected = recovery('inspect', *selector, base=base)
+    assert inspected['classification'] == 'external'
+    evidence.write_text(json.dumps(inspected))
+    original = extension.read_bytes()
+    extension.write_bytes(original + b' ')
+    recovery('inspect', *selector, base=base, succeeds=False)
+    extension.write_bytes(original)
+    resolve = ['resolve', *selector, '--evidence', str(evidence), '--outcome', 'failure']
+    recovery(*resolve, base=base, succeeds=False)
+    recovery(*resolve, '--reason', 'fixture exited without mutation', base=base)
+    recovery(*resolve, '--reason', 'stale', base=base, succeeds=False)
+    assert starts.read_text().splitlines() == ['start']
+
+    # Exercise the actual ACP binary against two independent operator profiles.
+    vision = ThreadingHTTPServer(('127.0.0.1', 0), Model)
+    vision.requests = []
+    threading.Thread(target=vision.serve_forever, daemon=True).start()
+    catalog = root / 'models.json'
+    catalog.write_text(json.dumps({
+        name: dict(endpoint=f'http://127.0.0.1:{provider.server_port}', protocol='chat',
+                   model='fixture-' + name, vision=name == 'vision', context_window=32768, max_tokens=1024)
+        for name, provider in [('text', server), ('vision', vision)]
+    }))
+    process = subprocess.Popen([sys.argv[1], '--db', str(root / 'catalog.db'), '--workspace-root', str(root),
+                                '--allow-write', '--models-file', str(catalog), '--profile', 'vision'],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
+    try:
+        before = len(requests)
+        send('initialize', dict(protocolVersion=1), 70)
+        assert until(70)[0]['agentCapabilities']['promptCapabilities']['image']
+        send('model/list', {}, 71)
+        profiles = until(71)[0]
+        assert [(p['id'], p['vision']) for p in profiles] == [('text', False), ('vision', True)]
+        assert all(p['available'] and 'endpoint' not in p for p in profiles)
+        send('session/new', params, 72)
+        session = until(72)[0]['sessionId']
+        send('session/set_model', dict(sessionId=session, modelId='text'), 73)
+        assert until(73)[0] == dict(modelId='text')
+        png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=='
+        image_prompt = dict(sessionId=session, prompt=[dict(type='text', text='检查'),
+                            dict(type='image', mimeType='image/png', data=png), dict(type='text', text='截图')])
+        send('session/prompt', image_prompt, 74)
+        assert read()['error']['code'] == -32602
+        assert len(requests) == before and not vision.requests
+
+        note = root / 'note.txt'
+        note.write_text('NOTE_CONTENT')
+        prompt('edit', 75)
+        pending = permission()
+        send('session/set_model', dict(sessionId=session, modelId='vision'), 76)
+        assert read()['error']['code'] == -32000
+        assert note.read_text() == 'NOTE_CONTENT'
+        write(dict(jsonrpc='2.0', id=pending['id'], result=dict(outcome=dict(outcome='selected', optionId='allow'))))
+        assert until(75)[0]['stopReason'] == 'end_turn'
+        assert note.read_text() == 'EDITED'
+        assert [r['model'] for r in requests[before:]] == ['fixture-text', 'fixture-text']
+        assert not vision.requests
+        note.write_text('NOTE_CONTENT')  # A replay of the approved edit would be observable.
+
+        send('session/set_model', dict(sessionId=session, modelId='vision'), 77)
+        assert until(77)[0] == dict(modelId='vision')
+        send('session/prompt', image_prompt, 78)
+        result, updates = until(78)
+        assert result['stopReason'] == 'end_turn'
+        assert [u['content']['text'] for u in updates] == ['image received']
+        assert len(vision.requests) == 1 and vision.requests[0]['model'] == 'fixture-vision'
+        history = vision.requests[0]['messages']
+        assert sum(m['role'] == 'tool' for m in history) == 1, history
+        parts = history[-1]['content']
+        assert [p['type'] for p in parts] == ['text', 'image_url', 'text'], parts
+        assert parts[0]['text'] == '检查' and parts[2]['text'].strip() == '截图'
+        assert parts[1]['image_url']['url'] == 'data:image/png;base64,' + png
+        send('session/set_model', dict(sessionId=session, modelId='text'), 79)
+        assert read()['error']['code'] == -32602
+        assert note.read_text() == 'NOTE_CONTENT' and len(requests) == before + 2 and len(vision.requests) == 1
+    finally:
+        process.stdin.close()
+        process.wait(timeout=5)
+        vision.shutdown()
+        vision.server_close()
+        assert process.returncode == 0

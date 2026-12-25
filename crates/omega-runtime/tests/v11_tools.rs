@@ -144,3 +144,70 @@ async fn per_tool_concurrency_limit_serializes_calls_across_sessions() {
     assert!(matches!(second, Ok(Outcome::Completed(_))));
     assert_eq!(maximum.load(Ordering::SeqCst), 1);
 }
+
+struct Held {
+    calls: Arc<AtomicUsize>,
+    release: Arc<tokio::sync::Notify>,
+}
+#[async_trait]
+impl Executor for Held {
+    async fn execute(
+        &self,
+        _: AuthorizedAction,
+        _: CancellationToken,
+    ) -> Result<serde_json::Value, String> {
+        if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            self.release.notified().await;
+        }
+        Ok(json!(true))
+    }
+}
+
+#[tokio::test]
+async fn revoking_policy_while_waiting_for_permit_prevents_dispatch() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let checks = Arc::new(AtomicUsize::new(0));
+    let count = checks.clone();
+    let revoked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = revoked.clone();
+    let release = Arc::new(tokio::sync::Notify::new());
+    let runtime = Runtime::builder(PerSessionModel)
+        .tool(
+            ToolSpec::new("slow", json!({})).with_max_concurrency(1),
+            Held {
+                calls: calls.clone(),
+                release: release.clone(),
+            },
+        )
+        .policy(move |_: &Call| {
+            count.fetch_add(1, Ordering::SeqCst);
+            !flag.load(Ordering::SeqCst)
+        })
+        .build()
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(3), async {
+        let first = runtime.start("one", "go", "a").unwrap();
+        while calls.load(Ordering::SeqCst) == 0 {
+            tokio::task::yield_now().await;
+        }
+        let initial = checks.load(Ordering::SeqCst);
+        let second = runtime.start("two", "go", "b").unwrap();
+        while checks.load(Ordering::SeqCst) < initial + 2 {
+            tokio::task::yield_now().await;
+        }
+        revoked.store(true, Ordering::SeqCst);
+        release.notify_one();
+        first.wait().await.unwrap();
+        second.wait().await.unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert!(
+            second
+                .events()
+                .unwrap()
+                .iter()
+                .any(|e| matches!(e,Event::ToolResult{output:Err(s),..} if s.contains("revoked")))
+        );
+    })
+    .await
+    .unwrap();
+}

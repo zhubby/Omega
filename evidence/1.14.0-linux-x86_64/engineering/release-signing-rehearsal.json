@@ -1,0 +1,31 @@
+{
+  "algorithm": "RSA-PSS-SHA256",
+  "format": "omega-release-signing-rehearsal-v1",
+  "key_id": "sha256:5e8b3e9481ca29d662e9651c4c6e9f87c7b97a948f06ab4a3a132d1bd0560ddc",
+  "manifest_sha256": "cf14d40ac88ecf33219c6ce090c8e43420eb3b609a69fba529360b8f885c9f7c",
+  "note": "Ephemeral RSA key generated for local rehearsal and deleted after verification. This evidence does not authorize a production release signature.",
+  "packages": {
+    "archives": {
+      "omega-1.14.0-linux-x86_64.tar.gz": {
+        "bytes": 43835036,
+        "sha256": "05f0535082975408b2544d0da880592a46c1a7e27ff373cdad541c11aad3badc"
+      },
+      "omega-1.14.0-source.tar.gz": {
+        "bytes": 553318,
+        "sha256": "5f314f2adcef4a485796b19a598ff07d7da267cc60feabe116efb0e079c8e5e2"
+      }
+    },
+    "format": "omega-signature-v1",
+    "version": "1.14.0"
+  },
+  "private_key_retained": false,
+  "production_authorized": false,
+  "public_key_sha256": "ab20ed09dc0dd02fbf089d389bfeb1995f6ba03ef801ed4601b7d4060e26b882",
+  "signature_sha256": "26c314c272e4bfea739b39156ff725b2cc9e6f77b68db4330a4cd61683ae319b",
+  "tampered_archive_rejected": true,
+  "target": {
+    "machine": "x86_64",
+    "system": "Linux"
+  },
+  "verified": true
+}

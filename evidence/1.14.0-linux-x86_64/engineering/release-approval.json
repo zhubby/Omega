@@ -1,0 +1,87 @@
+{
+  "approval_model": "personal_project_single_maintainer",
+  "blocking_reasons": [
+    "GitHub publication and download verification pending"
+  ],
+  "candidate_status": "approved",
+  "checks": {
+    "clean_checkout": {
+      "evidence": "evidence/1.14.0-linux-x86_64/engineering/clean-checkout-report.json",
+      "status": "passed"
+    },
+    "dependency_audit": {
+      "evidence": "evidence/1.14.0-linux-x86_64/engineering/dependency-license-audit.json",
+      "note": "workspace, RC host and live host audit summary reports 0 vulnerabilities and 0 warnings after chrono chain removal",
+      "status": "passed"
+    },
+    "distribution": {
+      "evidence": "evidence/1.14.0-linux-x86_64/engineering/release-package.json",
+      "note": "Distribution passed 19/19 stages. The four release executables match the RC and the distribution byte for byte.",
+      "status": "passed"
+    },
+    "license": {
+      "approval": "accepted by project maintainer",
+      "candidate": "Apache-2.0",
+      "evidence": "evidence/1.14.0-linux-x86_64/engineering/dependency-license-audit.json",
+      "status": "passed"
+    },
+    "msrv": {
+      "approval": "accepted by project maintainer",
+      "candidate": "1.97.1",
+      "evidence": "evidence/1.14.0-linux-x86_64/engineering/msrv-candidate.json",
+      "scope": "Linux x86_64 only",
+      "status": "passed"
+    },
+    "public_channel": {
+      "approval": "accepted by project maintainer",
+      "candidate": "controlled_github_release",
+      "evidence": "evidence/1.14.0-linux-x86_64/engineering/channel-precheck.json",
+      "status": "passed"
+    },
+    "r1": {
+      "evidence": "evidence/1.14.0-linux-x86_64/r1/summary.json",
+      "status": "passed"
+    },
+    "r2": {
+      "evidence": "evidence/1.14.0-linux-x86_64/acp/evidence.json",
+      "note": "Local model and external ACP checks passed on the recorded rehearsal. The personal project uses one maintainer attestation.",
+      "status": "passed"
+    },
+    "r3": {
+      "evidence": "evidence/1.14.0-linux-x86_64/delivery/audit-summary.json",
+      "status": "passed"
+    },
+    "signing": {
+      "evidence": "evidence/1.14.0-linux-x86_64/engineering/release-signing-plan.json",
+      "note": "Both release archives were signed with RSA-PSS-SHA256 and verified against the pinned production key.",
+      "status": "passed"
+    },
+    "technical_acceptance": {
+      "evidence": "evidence/1.14.0-linux-x86_64/engineering/release-package.json",
+      "note": "RC passed 17/17 stages on Linux x86_64.",
+      "status": "passed"
+    }
+  },
+  "format": "omega-release-approval-checklist-v1",
+  "generated_at": "2026-12-25T03:03:28.313254+00:00",
+  "generated_by": "Maintainer release record verified by scripts/approval_check.py",
+  "maintainer_approval": {
+    "approval_reference": "personal-project-maintainer-attestation-1.14.0",
+    "approved_at": "2026-12-25T09:23:32+08:00",
+    "approved_by": "project-maintainer-self-attestation",
+    "required_fields": [
+      "approved_by",
+      "approved_at",
+      "approval_reference"
+    ],
+    "status": "approved"
+  },
+  "product_version": "1.14.0",
+  "publication_ready": false,
+  "release_status": "approved_pending_publication",
+  "target": {
+    "label": "linux-x86_64",
+    "machine": "x86_64",
+    "system": "Linux"
+  }
+}

@@ -3,6 +3,9 @@ name = "provider-probe"
 version.workspace = true
 edition.workspace = true
 publish = false
+license.workspace = true
+repository.workspace = true
+description.workspace = true
 
 [dev-dependencies]
 bytes = "1"

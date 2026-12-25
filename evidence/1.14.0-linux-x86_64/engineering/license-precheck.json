@@ -1,0 +1,5310 @@
+{
+  "candidate": "Apache-2.0",
+  "candidate_status": "accepted_by_maintainer",
+  "checked_at": "2026-12-25T01:48:28.831290+00:00",
+  "dependency_audit": {
+    "missing_license_metadata": [],
+    "packages": 741,
+    "scope_failures": [],
+    "scopes": {
+      "live_host": {
+        "lockfile": "examples/live_host/Cargo.lock",
+        "lockfile_sha256": "e34cae6317d8ebb84f3d63c2123bf153d07773698ad32184771eb7d7d93d9552",
+        "missing_license_metadata": [],
+        "packages": 255,
+        "status": "passed"
+      },
+      "rc_host": {
+        "lockfile": "examples/rc_host/Cargo.lock",
+        "lockfile_sha256": "2c4d7b5533e7ccb5c7d0a91fa771d247d95873b4cd57c21387696e8e2f5750e6",
+        "missing_license_metadata": [],
+        "packages": 135,
+        "status": "passed"
+      },
+      "workspace": {
+        "lockfile": "Cargo.lock",
+        "lockfile_sha256": "4c32bf1578e5ef3119a396528899a04b88f306c058e7f6f337d156f911adcb7e",
+        "missing_license_metadata": [],
+        "packages": 351,
+        "status": "passed"
+      }
+    },
+    "status": "passed"
+  },
+  "dependency_packages": [
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ahash",
+      "scope": "workspace",
+      "version": "0.8.17"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "aho-corasick",
+      "scope": "workspace",
+      "version": "1.1.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "allocator-api2",
+      "scope": "workspace",
+      "version": "0.2.22"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "ambient-authority",
+      "scope": "workspace",
+      "version": "0.0.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "anstream",
+      "scope": "workspace",
+      "version": "1.0.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "anstyle",
+      "scope": "workspace",
+      "version": "1.0.15"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "anstyle-parse",
+      "scope": "workspace",
+      "version": "1.0.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "anstyle-query",
+      "scope": "workspace",
+      "version": "1.1.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "anstyle-wincon",
+      "scope": "workspace",
+      "version": "3.0.12"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "assert-json-diff",
+      "scope": "workspace",
+      "version": "2.0.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "async-stream",
+      "scope": "workspace",
+      "version": "0.3.6"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "async-stream-impl",
+      "scope": "workspace",
+      "version": "0.3.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "async-trait",
+      "scope": "workspace",
+      "version": "0.1.92"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "atomic-waker",
+      "scope": "workspace",
+      "version": "1.1.2"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "autocfg",
+      "scope": "workspace",
+      "version": "1.5.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "base64",
+      "scope": "workspace",
+      "version": "0.22.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "base64",
+      "scope": "workspace",
+      "version": "0.23.1"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "bit-set",
+      "scope": "workspace",
+      "version": "0.8.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "bit-set",
+      "scope": "workspace",
+      "version": "0.11.1"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "bit-vec",
+      "scope": "workspace",
+      "version": "0.8.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "bit-vec",
+      "scope": "workspace",
+      "version": "0.10.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "bitflags",
+      "scope": "workspace",
+      "version": "2.13.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "block-buffer",
+      "scope": "workspace",
+      "version": "0.12.2"
+    },
+    {
+      "license": "MIT-0",
+      "license_file": null,
+      "name": "borrow-or-share",
+      "scope": "workspace",
+      "version": "0.2.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "borsh",
+      "scope": "workspace",
+      "version": "1.9.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "borsh-derive",
+      "scope": "workspace",
+      "version": "1.9.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "bstr",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "bumpalo",
+      "scope": "workspace",
+      "version": "3.20.4"
+    },
+    {
+      "license": "Apache-2.0/MIT",
+      "license_file": null,
+      "name": "bytecount",
+      "scope": "workspace",
+      "version": "0.6.9"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "bytes",
+      "scope": "workspace",
+      "version": "1.12.2"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "cap-primitives",
+      "scope": "workspace",
+      "version": "4.0.3"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "cap-std",
+      "scope": "workspace",
+      "version": "4.0.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "cc",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "cfg-if",
+      "scope": "workspace",
+      "version": "1.0.5"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "cfg_aliases",
+      "scope": "workspace",
+      "version": "0.2.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "chacha20",
+      "scope": "workspace",
+      "version": "0.10.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "clap",
+      "scope": "workspace",
+      "version": "4.6.10"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "clap_builder",
+      "scope": "workspace",
+      "version": "4.6.10"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "clap_derive",
+      "scope": "workspace",
+      "version": "4.6.9"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "clap_lex",
+      "scope": "workspace",
+      "version": "1.1.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "colorchoice",
+      "scope": "workspace",
+      "version": "1.0.6"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "const-oid",
+      "scope": "workspace",
+      "version": "0.10.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "core-foundation",
+      "scope": "workspace",
+      "version": "0.10.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "core-foundation-sys",
+      "scope": "workspace",
+      "version": "0.8.7"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "core_detect",
+      "scope": "workspace",
+      "version": "1.0.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "cpufeatures",
+      "scope": "workspace",
+      "version": "0.3.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "crossbeam-deque",
+      "scope": "workspace",
+      "version": "0.8.8"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "crossbeam-epoch",
+      "scope": "workspace",
+      "version": "0.9.21"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "crossbeam-utils",
+      "scope": "workspace",
+      "version": "0.8.23"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "crossterm",
+      "scope": "workspace",
+      "version": "0.29.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "crypto-common",
+      "scope": "workspace",
+      "version": "0.2.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "data-encoding",
+      "scope": "workspace",
+      "version": "2.11.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "deadpool",
+      "scope": "workspace",
+      "version": "0.12.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "deadpool-runtime",
+      "scope": "workspace",
+      "version": "0.1.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "digest",
+      "scope": "workspace",
+      "version": "0.11.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "displaydoc",
+      "scope": "workspace",
+      "version": "0.2.7"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "document-features",
+      "scope": "workspace",
+      "version": "0.2.12"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "dyn-clone",
+      "scope": "workspace",
+      "version": "1.0.20"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "email_address",
+      "scope": "workspace",
+      "version": "0.2.10"
+    },
+    {
+      "license": "(Apache-2.0 OR MIT) AND BSD-3-Clause",
+      "license_file": null,
+      "name": "encoding_rs",
+      "scope": "workspace",
+      "version": "0.8.44"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "equivalent",
+      "scope": "workspace",
+      "version": "1.0.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "errno",
+      "scope": "workspace",
+      "version": "0.3.15"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "fallible-iterator",
+      "scope": "workspace",
+      "version": "0.3.0"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "fallible-streaming-iterator",
+      "scope": "workspace",
+      "version": "0.1.9"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "fancy-regex",
+      "scope": "workspace",
+      "version": "0.21.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "fastrand",
+      "scope": "workspace",
+      "version": "2.5.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "find-msvc-tools",
+      "scope": "workspace",
+      "version": "0.1.18"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "fluent-uri",
+      "scope": "workspace",
+      "version": "0.4.1"
+    },
+    {
+      "license": "Apache-2.0 / MIT",
+      "license_file": null,
+      "name": "fnv",
+      "scope": "workspace",
+      "version": "1.0.7"
+    },
+    {
+      "license": "Zlib",
+      "license_file": null,
+      "name": "foldhash",
+      "scope": "workspace",
+      "version": "0.2.0"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "foreign-types",
+      "scope": "workspace",
+      "version": "0.3.2"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "foreign-types-shared",
+      "scope": "workspace",
+      "version": "0.1.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "form_urlencoded",
+      "scope": "workspace",
+      "version": "1.2.3"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "fs-set-times",
+      "scope": "workspace",
+      "version": "0.20.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures",
+      "scope": "workspace",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-channel",
+      "scope": "workspace",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-core",
+      "scope": "workspace",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-executor",
+      "scope": "workspace",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-io",
+      "scope": "workspace",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-macro",
+      "scope": "workspace",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-sink",
+      "scope": "workspace",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-task",
+      "scope": "workspace",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "futures-timer",
+      "scope": "workspace",
+      "version": "3.0.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-util",
+      "scope": "workspace",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "getrandom",
+      "scope": "workspace",
+      "version": "0.2.17"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "getrandom",
+      "scope": "workspace",
+      "version": "0.4.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "glob",
+      "scope": "workspace",
+      "version": "0.3.4"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "globset",
+      "scope": "workspace",
+      "version": "0.4.22"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "gloo-timers",
+      "scope": "workspace",
+      "version": "0.4.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "h2",
+      "scope": "workspace",
+      "version": "0.4.21"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "hashbrown",
+      "scope": "workspace",
+      "version": "0.17.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "hashlink",
+      "scope": "workspace",
+      "version": "0.12.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "heck",
+      "scope": "workspace",
+      "version": "0.5.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "hermit-abi",
+      "scope": "workspace",
+      "version": "0.5.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "hex",
+      "scope": "workspace",
+      "version": "0.4.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "http",
+      "scope": "workspace",
+      "version": "1.6.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "http-body",
+      "scope": "workspace",
+      "version": "1.1.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "http-body-util",
+      "scope": "workspace",
+      "version": "0.1.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "httparse",
+      "scope": "workspace",
+      "version": "1.10.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "httpdate",
+      "scope": "workspace",
+      "version": "1.0.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "hybrid-array",
+      "scope": "workspace",
+      "version": "0.4.16"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "hyper",
+      "scope": "workspace",
+      "version": "1.13.1"
+    },
+    {
+      "license": "Apache-2.0 OR ISC OR MIT",
+      "license_file": null,
+      "name": "hyper-rustls",
+      "scope": "workspace",
+      "version": "0.27.11"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "hyper-tls",
+      "scope": "workspace",
+      "version": "0.6.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "hyper-util",
+      "scope": "workspace",
+      "version": "0.1.22"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_collections",
+      "scope": "workspace",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_locale_core",
+      "scope": "workspace",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_normalizer",
+      "scope": "workspace",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_normalizer_data",
+      "scope": "workspace",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_properties",
+      "scope": "workspace",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_properties_data",
+      "scope": "workspace",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_provider",
+      "scope": "workspace",
+      "version": "2.4.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "idna",
+      "scope": "workspace",
+      "version": "1.1.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "idna_adapter",
+      "scope": "workspace",
+      "version": "1.2.2"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "ignore",
+      "scope": "workspace",
+      "version": "0.4.35"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "indexmap",
+      "scope": "workspace",
+      "version": "2.15.0"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "io-extras",
+      "scope": "workspace",
+      "version": "0.19.1"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "io-lifetimes",
+      "scope": "workspace",
+      "version": "2.0.4"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "io-lifetimes",
+      "scope": "workspace",
+      "version": "3.0.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ipnet",
+      "scope": "workspace",
+      "version": "2.12.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "is_terminal_polyfill",
+      "scope": "workspace",
+      "version": "1.70.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "itoa",
+      "scope": "workspace",
+      "version": "1.0.19"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "jiff",
+      "scope": "workspace",
+      "version": "1.1.1"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "jiff-core",
+      "scope": "workspace",
+      "version": "1.1.1"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "jiff-static",
+      "scope": "workspace",
+      "version": "1.1.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "js-sys",
+      "scope": "workspace",
+      "version": "0.3.107"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema",
+      "scope": "workspace",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema-graph",
+      "scope": "workspace",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema-regex",
+      "scope": "workspace",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema-value",
+      "scope": "workspace",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "lazy_static",
+      "scope": "workspace",
+      "version": "1.5.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "libc",
+      "scope": "workspace",
+      "version": "0.2.191"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "libsqlite3-sys",
+      "scope": "workspace",
+      "version": "0.41.0"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "linux-raw-sys",
+      "scope": "workspace",
+      "version": "0.12.1"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "litemap",
+      "scope": "workspace",
+      "version": "0.8.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "litrs",
+      "scope": "workspace",
+      "version": "1.0.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "lock_api",
+      "scope": "workspace",
+      "version": "0.4.14"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "log",
+      "scope": "workspace",
+      "version": "0.4.35"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "maybe-owned",
+      "scope": "workspace",
+      "version": "0.3.4"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "memchr",
+      "scope": "workspace",
+      "version": "2.8.4"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "micromap",
+      "scope": "workspace",
+      "version": "0.3.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "mime",
+      "scope": "workspace",
+      "version": "0.3.18"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "mime_guess",
+      "scope": "workspace",
+      "version": "2.0.5"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "mio",
+      "scope": "workspace",
+      "version": "1.2.6"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "multiversion_no_op",
+      "scope": "workspace",
+      "version": "1.0.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "native-tls",
+      "scope": "workspace",
+      "version": "0.2.18"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "nix",
+      "scope": "workspace",
+      "version": "0.32.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "nu-ansi-term",
+      "scope": "workspace",
+      "version": "0.50.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "num-bigint",
+      "scope": "workspace",
+      "version": "0.4.8"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "num-integer",
+      "scope": "workspace",
+      "version": "0.1.47"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "num-traits",
+      "scope": "workspace",
+      "version": "0.2.19"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "num_cpus",
+      "scope": "workspace",
+      "version": "1.17.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-acp",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-cli",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-coding",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-core",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-evals",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-extensions",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-host",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-mcp",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-protocol",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-rig",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-runtime",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-sqlite",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-tui",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "once_cell",
+      "scope": "workspace",
+      "version": "1.21.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "once_cell_polyfill",
+      "scope": "workspace",
+      "version": "1.70.2"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "openssl",
+      "scope": "workspace",
+      "version": "0.10.82"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "openssl-macros",
+      "scope": "workspace",
+      "version": "0.1.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "openssl-probe",
+      "scope": "workspace",
+      "version": "0.2.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "openssl-sys",
+      "scope": "workspace",
+      "version": "0.9.118"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "ordered-float",
+      "scope": "workspace",
+      "version": "5.5.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "outref",
+      "scope": "workspace",
+      "version": "0.5.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "parking_lot",
+      "scope": "workspace",
+      "version": "0.12.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "parking_lot_core",
+      "scope": "workspace",
+      "version": "0.9.12"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "percent-encoding",
+      "scope": "workspace",
+      "version": "2.3.2"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "pin-project-lite",
+      "scope": "workspace",
+      "version": "0.2.19"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "pkg-config",
+      "scope": "workspace",
+      "version": "0.3.34"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "portable-atomic",
+      "scope": "workspace",
+      "version": "1.15.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "portable-atomic-util",
+      "scope": "workspace",
+      "version": "0.2.8"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "potential_utf",
+      "scope": "workspace",
+      "version": "0.1.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "proc-macro-crate",
+      "scope": "workspace",
+      "version": "3.5.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "proc-macro2",
+      "scope": "workspace",
+      "version": "1.0.107"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "process-wrap",
+      "scope": "workspace",
+      "version": "11.1.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "proptest",
+      "scope": "workspace",
+      "version": "1.12.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "provider-probe",
+      "scope": "workspace",
+      "version": "1.14.0"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "quick-error",
+      "scope": "workspace",
+      "version": "1.2.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "quote",
+      "scope": "workspace",
+      "version": "1.0.47"
+    },
+    {
+      "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      "license_file": null,
+      "name": "r-efi",
+      "scope": "workspace",
+      "version": "7.2.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "rand",
+      "scope": "workspace",
+      "version": "0.10.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "rand_core",
+      "scope": "workspace",
+      "version": "0.10.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "rand_xorshift",
+      "scope": "workspace",
+      "version": "0.5.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "redox_syscall",
+      "scope": "workspace",
+      "version": "0.5.18"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ref-cast",
+      "scope": "workspace",
+      "version": "1.0.27"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ref-cast-impl",
+      "scope": "workspace",
+      "version": "1.0.27"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "referencing",
+      "scope": "workspace",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "regex",
+      "scope": "workspace",
+      "version": "1.13.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "regex-automata",
+      "scope": "workspace",
+      "version": "0.4.19"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "regex-syntax",
+      "scope": "workspace",
+      "version": "0.8.12"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "reqwest",
+      "scope": "workspace",
+      "version": "0.13.5"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rig-core",
+      "scope": "workspace",
+      "version": "0.47.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rig-http",
+      "scope": "workspace",
+      "version": "0.47.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rig-reqwest",
+      "scope": "workspace",
+      "version": "0.47.0"
+    },
+    {
+      "license": "Apache-2.0 AND ISC",
+      "license_file": null,
+      "name": "ring",
+      "scope": "workspace",
+      "version": "0.17.14"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "rmcp",
+      "scope": "workspace",
+      "version": "3.15.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rsqlite-vfs",
+      "scope": "workspace",
+      "version": "0.2.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rusqlite",
+      "scope": "workspace",
+      "version": "0.44.0"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "rustix",
+      "scope": "workspace",
+      "version": "1.1.6"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "rustix-linux-procfs",
+      "scope": "workspace",
+      "version": "0.1.1"
+    },
+    {
+      "license": "Apache-2.0 OR ISC OR MIT",
+      "license_file": null,
+      "name": "rustls",
+      "scope": "workspace",
+      "version": "0.23.49"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "rustls-pki-types",
+      "scope": "workspace",
+      "version": "1.16.0"
+    },
+    {
+      "license": "ISC",
+      "license_file": null,
+      "name": "rustls-webpki",
+      "scope": "workspace",
+      "version": "0.103.17"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "rustversion",
+      "scope": "workspace",
+      "version": "1.0.23"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "rusty-fork",
+      "scope": "workspace",
+      "version": "0.3.1"
+    },
+    {
+      "license": "Unlicense/MIT",
+      "license_file": null,
+      "name": "same-file",
+      "scope": "workspace",
+      "version": "1.0.6"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "schannel",
+      "scope": "workspace",
+      "version": "0.1.31"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "schemars",
+      "scope": "workspace",
+      "version": "1.2.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "schemars_derive",
+      "scope": "workspace",
+      "version": "1.2.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "scopeguard",
+      "scope": "workspace",
+      "version": "1.2.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "security-framework",
+      "scope": "workspace",
+      "version": "3.7.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "security-framework-sys",
+      "scope": "workspace",
+      "version": "2.17.0"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "send_wrapper",
+      "scope": "workspace",
+      "version": "0.6.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde",
+      "scope": "workspace",
+      "version": "1.0.230"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_core",
+      "scope": "workspace",
+      "version": "1.0.230"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_derive",
+      "scope": "workspace",
+      "version": "1.0.230"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_derive_internals",
+      "scope": "workspace",
+      "version": "0.30.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_json",
+      "scope": "workspace",
+      "version": "1.0.157"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_path_to_error",
+      "scope": "workspace",
+      "version": "0.1.20"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "sha2",
+      "scope": "workspace",
+      "version": "0.11.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "sharded-slab",
+      "scope": "workspace",
+      "version": "0.1.7"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "shlex",
+      "scope": "workspace",
+      "version": "2.0.1"
+    },
+    {
+      "license": "Apache-2.0/MIT",
+      "license_file": null,
+      "name": "signal-hook",
+      "scope": "workspace",
+      "version": "0.3.18"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "signal-hook-mio",
+      "scope": "workspace",
+      "version": "0.2.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "signal-hook-registry",
+      "scope": "workspace",
+      "version": "1.4.9"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "simdutf8",
+      "scope": "workspace",
+      "version": "0.1.5"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "slab",
+      "scope": "workspace",
+      "version": "0.4.12"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "smallvec",
+      "scope": "workspace",
+      "version": "1.16.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "socket2",
+      "scope": "workspace",
+      "version": "0.6.7"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "sqlite-wasm-rs",
+      "scope": "workspace",
+      "version": "0.7.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "sse-stream",
+      "scope": "workspace",
+      "version": "0.2.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "stable_deref_trait",
+      "scope": "workspace",
+      "version": "1.2.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "strsim",
+      "scope": "workspace",
+      "version": "0.11.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "strum",
+      "scope": "workspace",
+      "version": "0.28.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "strum_macros",
+      "scope": "workspace",
+      "version": "0.28.0"
+    },
+    {
+      "license": "BSD-3-Clause",
+      "license_file": null,
+      "name": "subtle",
+      "scope": "workspace",
+      "version": "2.6.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "syn",
+      "scope": "workspace",
+      "version": "2.0.119"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "syn",
+      "scope": "workspace",
+      "version": "3.0.10"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "sync_wrapper",
+      "scope": "workspace",
+      "version": "1.0.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "synstructure",
+      "scope": "workspace",
+      "version": "0.14.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "system-configuration",
+      "scope": "workspace",
+      "version": "0.8.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "system-configuration-sys",
+      "scope": "workspace",
+      "version": "0.6.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "tempfile",
+      "scope": "workspace",
+      "version": "3.27.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "thiserror",
+      "scope": "workspace",
+      "version": "2.0.21"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "thiserror-impl",
+      "scope": "workspace",
+      "version": "2.0.21"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "thread_local",
+      "scope": "workspace",
+      "version": "1.1.10"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "tinystr",
+      "scope": "workspace",
+      "version": "0.8.5"
+    },
+    {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "tinyvec",
+      "scope": "workspace",
+      "version": "1.13.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio",
+      "scope": "workspace",
+      "version": "1.54.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio-macros",
+      "scope": "workspace",
+      "version": "2.7.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio-native-tls",
+      "scope": "workspace",
+      "version": "0.3.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "tokio-rustls",
+      "scope": "workspace",
+      "version": "0.26.6"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio-stream",
+      "scope": "workspace",
+      "version": "0.1.19"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio-util",
+      "scope": "workspace",
+      "version": "0.7.20"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "toml_datetime",
+      "scope": "workspace",
+      "version": "1.1.3+spec-1.1.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "toml_edit",
+      "scope": "workspace",
+      "version": "0.25.22+spec-1.1.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "toml_parser",
+      "scope": "workspace",
+      "version": "1.1.7+spec-1.1.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tower",
+      "scope": "workspace",
+      "version": "0.5.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tower-http",
+      "scope": "workspace",
+      "version": "0.6.11"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tower-layer",
+      "scope": "workspace",
+      "version": "0.3.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tower-service",
+      "scope": "workspace",
+      "version": "0.3.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing",
+      "scope": "workspace",
+      "version": "0.1.45"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing-attributes",
+      "scope": "workspace",
+      "version": "0.1.32"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing-core",
+      "scope": "workspace",
+      "version": "0.1.37"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing-log",
+      "scope": "workspace",
+      "version": "0.2.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing-serde",
+      "scope": "workspace",
+      "version": "0.2.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing-subscriber",
+      "scope": "workspace",
+      "version": "0.3.24"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "try-lock",
+      "scope": "workspace",
+      "version": "0.2.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "typenum",
+      "scope": "workspace",
+      "version": "1.20.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "unarray",
+      "scope": "workspace",
+      "version": "0.1.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "unicase",
+      "scope": "workspace",
+      "version": "2.10.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "unicode-general-category",
+      "scope": "workspace",
+      "version": "1.1.0"
+    },
+    {
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "license_file": null,
+      "name": "unicode-ident",
+      "scope": "workspace",
+      "version": "1.0.27"
+    },
+    {
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "license_file": null,
+      "name": "unicode-normalization",
+      "scope": "workspace",
+      "version": "0.1.26"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "unicode-segmentation",
+      "scope": "workspace",
+      "version": "1.13.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "unicode-width",
+      "scope": "workspace",
+      "version": "0.2.3"
+    },
+    {
+      "license": "ISC",
+      "license_file": null,
+      "name": "untrusted",
+      "scope": "workspace",
+      "version": "0.9.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "url",
+      "scope": "workspace",
+      "version": "2.5.9"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "utf8_iter",
+      "scope": "workspace",
+      "version": "1.1.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "utf8parse",
+      "scope": "workspace",
+      "version": "0.2.2"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "utf_types",
+      "scope": "workspace",
+      "version": "1.0.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "uuid",
+      "scope": "workspace",
+      "version": "1.29.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "uuid-simd",
+      "scope": "workspace",
+      "version": "0.8.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "valuable",
+      "scope": "workspace",
+      "version": "0.1.1"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "vcpkg",
+      "scope": "workspace",
+      "version": "0.2.15"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "version_check",
+      "scope": "workspace",
+      "version": "0.9.5"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "vsimd",
+      "scope": "workspace",
+      "version": "0.8.0"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "wait-timeout",
+      "scope": "workspace",
+      "version": "0.2.1"
+    },
+    {
+      "license": "Unlicense/MIT",
+      "license_file": null,
+      "name": "walkdir",
+      "scope": "workspace",
+      "version": "2.5.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "want",
+      "scope": "workspace",
+      "version": "0.3.2"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "wasi",
+      "scope": "workspace",
+      "version": "0.11.1+wasi-snapshot-preview1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen",
+      "scope": "workspace",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen-futures",
+      "scope": "workspace",
+      "version": "0.4.80"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen-macro",
+      "scope": "workspace",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen-macro-support",
+      "scope": "workspace",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen-shared",
+      "scope": "workspace",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-streams",
+      "scope": "workspace",
+      "version": "0.5.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "web-sys",
+      "scope": "workspace",
+      "version": "0.3.107"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "web-time",
+      "scope": "workspace",
+      "version": "1.1.0"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "winapi-util",
+      "scope": "workspace",
+      "version": "0.1.11"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-collections",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-core",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-future",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-implement",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-interface",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-link",
+      "scope": "workspace",
+      "version": "0.2.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-link",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-numerics",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-reference",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-registry",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-result",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-strings",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-sys",
+      "scope": "workspace",
+      "version": "0.52.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-sys",
+      "scope": "workspace",
+      "version": "0.61.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-targets",
+      "scope": "workspace",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-threading",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-time",
+      "scope": "workspace",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_aarch64_gnullvm",
+      "scope": "workspace",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_aarch64_msvc",
+      "scope": "workspace",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_i686_gnu",
+      "scope": "workspace",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_i686_gnullvm",
+      "scope": "workspace",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_i686_msvc",
+      "scope": "workspace",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_x86_64_gnu",
+      "scope": "workspace",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_x86_64_gnullvm",
+      "scope": "workspace",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_x86_64_msvc",
+      "scope": "workspace",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "winnow",
+      "scope": "workspace",
+      "version": "1.0.5"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "license_file": null,
+      "name": "winx",
+      "scope": "workspace",
+      "version": "0.36.5"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "wiremock",
+      "scope": "workspace",
+      "version": "0.6.5"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "writeable",
+      "scope": "workspace",
+      "version": "0.6.4"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "yoke",
+      "scope": "workspace",
+      "version": "0.8.4"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "yoke-derive",
+      "scope": "workspace",
+      "version": "0.8.4"
+    },
+    {
+      "license": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "zerocopy",
+      "scope": "workspace",
+      "version": "0.8.66"
+    },
+    {
+      "license": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "zerocopy-derive",
+      "scope": "workspace",
+      "version": "0.8.66"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "zerofrom",
+      "scope": "workspace",
+      "version": "0.1.8"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "zerofrom-derive",
+      "scope": "workspace",
+      "version": "0.1.8"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "zeroize",
+      "scope": "workspace",
+      "version": "1.9.2"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "zerotrie",
+      "scope": "workspace",
+      "version": "0.2.5"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "zerovec",
+      "scope": "workspace",
+      "version": "0.11.9"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "zerovec-derive",
+      "scope": "workspace",
+      "version": "0.11.7"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "zmij",
+      "scope": "workspace",
+      "version": "1.0.23"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ahash",
+      "scope": "rc_host",
+      "version": "0.8.17"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "aho-corasick",
+      "scope": "rc_host",
+      "version": "1.1.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "allocator-api2",
+      "scope": "rc_host",
+      "version": "0.2.22"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "ambient-authority",
+      "scope": "rc_host",
+      "version": "0.0.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "async-trait",
+      "scope": "rc_host",
+      "version": "0.1.92"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "autocfg",
+      "scope": "rc_host",
+      "version": "1.5.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "base64",
+      "scope": "rc_host",
+      "version": "0.22.1"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "bit-set",
+      "scope": "rc_host",
+      "version": "0.8.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "bit-vec",
+      "scope": "rc_host",
+      "version": "0.8.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "bitflags",
+      "scope": "rc_host",
+      "version": "2.13.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "block-buffer",
+      "scope": "rc_host",
+      "version": "0.12.2"
+    },
+    {
+      "license": "MIT-0",
+      "license_file": null,
+      "name": "borrow-or-share",
+      "scope": "rc_host",
+      "version": "0.2.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "bumpalo",
+      "scope": "rc_host",
+      "version": "3.20.4"
+    },
+    {
+      "license": "Apache-2.0/MIT",
+      "license_file": null,
+      "name": "bytecount",
+      "scope": "rc_host",
+      "version": "0.6.9"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "bytes",
+      "scope": "rc_host",
+      "version": "1.12.2"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "cap-primitives",
+      "scope": "rc_host",
+      "version": "4.0.3"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "cap-std",
+      "scope": "rc_host",
+      "version": "4.0.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "cc",
+      "scope": "rc_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "cfg-if",
+      "scope": "rc_host",
+      "version": "1.0.5"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "const-oid",
+      "scope": "rc_host",
+      "version": "0.10.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "cpufeatures",
+      "scope": "rc_host",
+      "version": "0.3.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "crypto-common",
+      "scope": "rc_host",
+      "version": "0.2.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "data-encoding",
+      "scope": "rc_host",
+      "version": "2.11.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "digest",
+      "scope": "rc_host",
+      "version": "0.11.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "email_address",
+      "scope": "rc_host",
+      "version": "0.2.10"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "equivalent",
+      "scope": "rc_host",
+      "version": "1.0.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "errno",
+      "scope": "rc_host",
+      "version": "0.3.15"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "fallible-iterator",
+      "scope": "rc_host",
+      "version": "0.3.0"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "fallible-streaming-iterator",
+      "scope": "rc_host",
+      "version": "0.1.9"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "fancy-regex",
+      "scope": "rc_host",
+      "version": "0.21.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "find-msvc-tools",
+      "scope": "rc_host",
+      "version": "0.1.18"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "fluent-uri",
+      "scope": "rc_host",
+      "version": "0.4.1"
+    },
+    {
+      "license": "Zlib",
+      "license_file": null,
+      "name": "foldhash",
+      "scope": "rc_host",
+      "version": "0.2.0"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "fs-set-times",
+      "scope": "rc_host",
+      "version": "0.20.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures",
+      "scope": "rc_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-channel",
+      "scope": "rc_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-core",
+      "scope": "rc_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-executor",
+      "scope": "rc_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-io",
+      "scope": "rc_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-macro",
+      "scope": "rc_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-sink",
+      "scope": "rc_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-task",
+      "scope": "rc_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-util",
+      "scope": "rc_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "getrandom",
+      "scope": "rc_host",
+      "version": "0.4.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "hashbrown",
+      "scope": "rc_host",
+      "version": "0.17.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "hashlink",
+      "scope": "rc_host",
+      "version": "0.12.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "heck",
+      "scope": "rc_host",
+      "version": "0.5.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "hybrid-array",
+      "scope": "rc_host",
+      "version": "0.4.16"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "io-extras",
+      "scope": "rc_host",
+      "version": "0.19.1"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "io-lifetimes",
+      "scope": "rc_host",
+      "version": "2.0.4"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "io-lifetimes",
+      "scope": "rc_host",
+      "version": "3.0.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ipnet",
+      "scope": "rc_host",
+      "version": "2.12.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "itoa",
+      "scope": "rc_host",
+      "version": "1.0.19"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "js-sys",
+      "scope": "rc_host",
+      "version": "0.3.107"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema",
+      "scope": "rc_host",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema-graph",
+      "scope": "rc_host",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema-regex",
+      "scope": "rc_host",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema-value",
+      "scope": "rc_host",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "libc",
+      "scope": "rc_host",
+      "version": "0.2.191"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "libsqlite3-sys",
+      "scope": "rc_host",
+      "version": "0.41.0"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "linux-raw-sys",
+      "scope": "rc_host",
+      "version": "0.12.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "lock_api",
+      "scope": "rc_host",
+      "version": "0.4.14"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "maybe-owned",
+      "scope": "rc_host",
+      "version": "0.3.4"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "memchr",
+      "scope": "rc_host",
+      "version": "2.8.4"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "micromap",
+      "scope": "rc_host",
+      "version": "0.3.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "num-bigint",
+      "scope": "rc_host",
+      "version": "0.4.8"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "num-integer",
+      "scope": "rc_host",
+      "version": "0.1.47"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "num-traits",
+      "scope": "rc_host",
+      "version": "0.2.19"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega",
+      "scope": "rc_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-core",
+      "scope": "rc_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-rc-host",
+      "scope": "rc_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-runtime",
+      "scope": "rc_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-sqlite",
+      "scope": "rc_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "once_cell",
+      "scope": "rc_host",
+      "version": "1.21.4"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "outref",
+      "scope": "rc_host",
+      "version": "0.5.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "parking_lot",
+      "scope": "rc_host",
+      "version": "0.12.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "parking_lot_core",
+      "scope": "rc_host",
+      "version": "0.9.12"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "percent-encoding",
+      "scope": "rc_host",
+      "version": "2.3.2"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "pin-project-lite",
+      "scope": "rc_host",
+      "version": "0.2.19"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "pkg-config",
+      "scope": "rc_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "proc-macro2",
+      "scope": "rc_host",
+      "version": "1.0.107"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "quote",
+      "scope": "rc_host",
+      "version": "1.0.47"
+    },
+    {
+      "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      "license_file": null,
+      "name": "r-efi",
+      "scope": "rc_host",
+      "version": "7.2.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "redox_syscall",
+      "scope": "rc_host",
+      "version": "0.5.18"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ref-cast",
+      "scope": "rc_host",
+      "version": "1.0.27"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ref-cast-impl",
+      "scope": "rc_host",
+      "version": "1.0.27"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "referencing",
+      "scope": "rc_host",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "regex",
+      "scope": "rc_host",
+      "version": "1.13.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "regex-automata",
+      "scope": "rc_host",
+      "version": "0.4.19"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "regex-syntax",
+      "scope": "rc_host",
+      "version": "0.8.12"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rsqlite-vfs",
+      "scope": "rc_host",
+      "version": "0.2.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rusqlite",
+      "scope": "rc_host",
+      "version": "0.44.0"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "rustix",
+      "scope": "rc_host",
+      "version": "1.1.6"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "rustix-linux-procfs",
+      "scope": "rc_host",
+      "version": "0.1.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "rustversion",
+      "scope": "rc_host",
+      "version": "1.0.23"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "scopeguard",
+      "scope": "rc_host",
+      "version": "1.2.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde",
+      "scope": "rc_host",
+      "version": "1.0.230"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_core",
+      "scope": "rc_host",
+      "version": "1.0.230"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_derive",
+      "scope": "rc_host",
+      "version": "1.0.230"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_json",
+      "scope": "rc_host",
+      "version": "1.0.157"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "sha2",
+      "scope": "rc_host",
+      "version": "0.11.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "shlex",
+      "scope": "rc_host",
+      "version": "2.0.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "slab",
+      "scope": "rc_host",
+      "version": "0.4.12"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "smallvec",
+      "scope": "rc_host",
+      "version": "1.16.6"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "sqlite-wasm-rs",
+      "scope": "rc_host",
+      "version": "0.7.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "strum",
+      "scope": "rc_host",
+      "version": "0.28.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "strum_macros",
+      "scope": "rc_host",
+      "version": "0.28.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "syn",
+      "scope": "rc_host",
+      "version": "2.0.119"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "syn",
+      "scope": "rc_host",
+      "version": "3.0.10"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "thiserror",
+      "scope": "rc_host",
+      "version": "2.0.21"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "thiserror-impl",
+      "scope": "rc_host",
+      "version": "2.0.21"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio",
+      "scope": "rc_host",
+      "version": "1.54.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio-macros",
+      "scope": "rc_host",
+      "version": "2.7.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio-util",
+      "scope": "rc_host",
+      "version": "0.7.20"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing",
+      "scope": "rc_host",
+      "version": "0.1.45"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing-attributes",
+      "scope": "rc_host",
+      "version": "0.1.32"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing-core",
+      "scope": "rc_host",
+      "version": "0.1.37"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "typenum",
+      "scope": "rc_host",
+      "version": "1.20.1"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "unicode-general-category",
+      "scope": "rc_host",
+      "version": "1.1.0"
+    },
+    {
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "license_file": null,
+      "name": "unicode-ident",
+      "scope": "rc_host",
+      "version": "1.0.27"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "uuid",
+      "scope": "rc_host",
+      "version": "1.29.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "uuid-simd",
+      "scope": "rc_host",
+      "version": "0.8.0"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "vcpkg",
+      "scope": "rc_host",
+      "version": "0.2.15"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "version_check",
+      "scope": "rc_host",
+      "version": "0.9.5"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "vsimd",
+      "scope": "rc_host",
+      "version": "0.8.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen",
+      "scope": "rc_host",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen-macro",
+      "scope": "rc_host",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen-macro-support",
+      "scope": "rc_host",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen-shared",
+      "scope": "rc_host",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-link",
+      "scope": "rc_host",
+      "version": "0.2.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-sys",
+      "scope": "rc_host",
+      "version": "0.61.2"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "license_file": null,
+      "name": "winx",
+      "scope": "rc_host",
+      "version": "0.36.5"
+    },
+    {
+      "license": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "zerocopy",
+      "scope": "rc_host",
+      "version": "0.8.66"
+    },
+    {
+      "license": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "zerocopy-derive",
+      "scope": "rc_host",
+      "version": "0.8.66"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "zmij",
+      "scope": "rc_host",
+      "version": "1.0.23"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ahash",
+      "scope": "live_host",
+      "version": "0.8.17"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "aho-corasick",
+      "scope": "live_host",
+      "version": "1.1.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "allocator-api2",
+      "scope": "live_host",
+      "version": "0.2.22"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "ambient-authority",
+      "scope": "live_host",
+      "version": "0.0.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "async-stream",
+      "scope": "live_host",
+      "version": "0.3.6"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "async-stream-impl",
+      "scope": "live_host",
+      "version": "0.3.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "async-trait",
+      "scope": "live_host",
+      "version": "0.1.92"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "atomic-waker",
+      "scope": "live_host",
+      "version": "1.1.2"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "autocfg",
+      "scope": "live_host",
+      "version": "1.5.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "base64",
+      "scope": "live_host",
+      "version": "0.22.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "base64",
+      "scope": "live_host",
+      "version": "0.23.1"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "bit-set",
+      "scope": "live_host",
+      "version": "0.8.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "bit-vec",
+      "scope": "live_host",
+      "version": "0.8.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "bitflags",
+      "scope": "live_host",
+      "version": "2.13.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "block-buffer",
+      "scope": "live_host",
+      "version": "0.12.2"
+    },
+    {
+      "license": "MIT-0",
+      "license_file": null,
+      "name": "borrow-or-share",
+      "scope": "live_host",
+      "version": "0.2.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "bumpalo",
+      "scope": "live_host",
+      "version": "3.20.4"
+    },
+    {
+      "license": "Apache-2.0/MIT",
+      "license_file": null,
+      "name": "bytecount",
+      "scope": "live_host",
+      "version": "0.6.9"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "bytes",
+      "scope": "live_host",
+      "version": "1.12.2"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "cap-primitives",
+      "scope": "live_host",
+      "version": "4.0.3"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "cap-std",
+      "scope": "live_host",
+      "version": "4.0.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "cc",
+      "scope": "live_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "cfg-if",
+      "scope": "live_host",
+      "version": "1.0.5"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "const-oid",
+      "scope": "live_host",
+      "version": "0.10.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "core-foundation",
+      "scope": "live_host",
+      "version": "0.10.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "core-foundation-sys",
+      "scope": "live_host",
+      "version": "0.8.7"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "core_detect",
+      "scope": "live_host",
+      "version": "1.0.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "cpufeatures",
+      "scope": "live_host",
+      "version": "0.3.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "crypto-common",
+      "scope": "live_host",
+      "version": "0.2.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "data-encoding",
+      "scope": "live_host",
+      "version": "2.11.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "digest",
+      "scope": "live_host",
+      "version": "0.11.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "displaydoc",
+      "scope": "live_host",
+      "version": "0.2.7"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "dyn-clone",
+      "scope": "live_host",
+      "version": "1.0.20"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "email_address",
+      "scope": "live_host",
+      "version": "0.2.10"
+    },
+    {
+      "license": "(Apache-2.0 OR MIT) AND BSD-3-Clause",
+      "license_file": null,
+      "name": "encoding_rs",
+      "scope": "live_host",
+      "version": "0.8.44"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "equivalent",
+      "scope": "live_host",
+      "version": "1.0.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "errno",
+      "scope": "live_host",
+      "version": "0.3.15"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "fallible-iterator",
+      "scope": "live_host",
+      "version": "0.3.0"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "fallible-streaming-iterator",
+      "scope": "live_host",
+      "version": "0.1.9"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "fancy-regex",
+      "scope": "live_host",
+      "version": "0.21.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "fastrand",
+      "scope": "live_host",
+      "version": "2.5.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "find-msvc-tools",
+      "scope": "live_host",
+      "version": "0.1.18"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "fluent-uri",
+      "scope": "live_host",
+      "version": "0.4.1"
+    },
+    {
+      "license": "Apache-2.0 / MIT",
+      "license_file": null,
+      "name": "fnv",
+      "scope": "live_host",
+      "version": "1.0.7"
+    },
+    {
+      "license": "Zlib",
+      "license_file": null,
+      "name": "foldhash",
+      "scope": "live_host",
+      "version": "0.2.0"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "foreign-types",
+      "scope": "live_host",
+      "version": "0.3.2"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "foreign-types-shared",
+      "scope": "live_host",
+      "version": "0.1.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "form_urlencoded",
+      "scope": "live_host",
+      "version": "1.2.3"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "fs-set-times",
+      "scope": "live_host",
+      "version": "0.20.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures",
+      "scope": "live_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-channel",
+      "scope": "live_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-core",
+      "scope": "live_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-executor",
+      "scope": "live_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-io",
+      "scope": "live_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-macro",
+      "scope": "live_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-sink",
+      "scope": "live_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-task",
+      "scope": "live_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "futures-timer",
+      "scope": "live_host",
+      "version": "3.0.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "futures-util",
+      "scope": "live_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "getrandom",
+      "scope": "live_host",
+      "version": "0.2.17"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "getrandom",
+      "scope": "live_host",
+      "version": "0.4.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "glob",
+      "scope": "live_host",
+      "version": "0.3.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "gloo-timers",
+      "scope": "live_host",
+      "version": "0.4.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "h2",
+      "scope": "live_host",
+      "version": "0.4.21"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "hashbrown",
+      "scope": "live_host",
+      "version": "0.17.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "hashlink",
+      "scope": "live_host",
+      "version": "0.12.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "heck",
+      "scope": "live_host",
+      "version": "0.5.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "http",
+      "scope": "live_host",
+      "version": "1.6.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "http-body",
+      "scope": "live_host",
+      "version": "1.1.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "http-body-util",
+      "scope": "live_host",
+      "version": "0.1.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "httparse",
+      "scope": "live_host",
+      "version": "1.10.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "httpdate",
+      "scope": "live_host",
+      "version": "1.0.4"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "hybrid-array",
+      "scope": "live_host",
+      "version": "0.4.16"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "hyper",
+      "scope": "live_host",
+      "version": "1.13.1"
+    },
+    {
+      "license": "Apache-2.0 OR ISC OR MIT",
+      "license_file": null,
+      "name": "hyper-rustls",
+      "scope": "live_host",
+      "version": "0.27.11"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "hyper-tls",
+      "scope": "live_host",
+      "version": "0.6.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "hyper-util",
+      "scope": "live_host",
+      "version": "0.1.22"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_collections",
+      "scope": "live_host",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_locale_core",
+      "scope": "live_host",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_normalizer",
+      "scope": "live_host",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_normalizer_data",
+      "scope": "live_host",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_properties",
+      "scope": "live_host",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_properties_data",
+      "scope": "live_host",
+      "version": "2.4.0"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "icu_provider",
+      "scope": "live_host",
+      "version": "2.4.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "idna",
+      "scope": "live_host",
+      "version": "1.1.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "idna_adapter",
+      "scope": "live_host",
+      "version": "1.2.2"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "indexmap",
+      "scope": "live_host",
+      "version": "2.15.0"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "io-extras",
+      "scope": "live_host",
+      "version": "0.19.1"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "io-lifetimes",
+      "scope": "live_host",
+      "version": "2.0.4"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "io-lifetimes",
+      "scope": "live_host",
+      "version": "3.0.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ipnet",
+      "scope": "live_host",
+      "version": "2.12.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "itoa",
+      "scope": "live_host",
+      "version": "1.0.19"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "js-sys",
+      "scope": "live_host",
+      "version": "0.3.107"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema",
+      "scope": "live_host",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema-graph",
+      "scope": "live_host",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema-regex",
+      "scope": "live_host",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "jsonschema-value",
+      "scope": "live_host",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "libc",
+      "scope": "live_host",
+      "version": "0.2.191"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "libsqlite3-sys",
+      "scope": "live_host",
+      "version": "0.41.0"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "linux-raw-sys",
+      "scope": "live_host",
+      "version": "0.12.1"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "litemap",
+      "scope": "live_host",
+      "version": "0.8.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "lock_api",
+      "scope": "live_host",
+      "version": "0.4.14"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "log",
+      "scope": "live_host",
+      "version": "0.4.35"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "maybe-owned",
+      "scope": "live_host",
+      "version": "0.3.4"
+    },
+    {
+      "license": "Unlicense OR MIT",
+      "license_file": null,
+      "name": "memchr",
+      "scope": "live_host",
+      "version": "2.8.4"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "micromap",
+      "scope": "live_host",
+      "version": "0.3.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "mime",
+      "scope": "live_host",
+      "version": "0.3.18"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "mime_guess",
+      "scope": "live_host",
+      "version": "2.0.5"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "mio",
+      "scope": "live_host",
+      "version": "1.2.6"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "multiversion_no_op",
+      "scope": "live_host",
+      "version": "1.0.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "native-tls",
+      "scope": "live_host",
+      "version": "0.2.18"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "num-bigint",
+      "scope": "live_host",
+      "version": "0.4.8"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "num-integer",
+      "scope": "live_host",
+      "version": "0.1.47"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "num-traits",
+      "scope": "live_host",
+      "version": "0.2.19"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega",
+      "scope": "live_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-core",
+      "scope": "live_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-live-host",
+      "scope": "live_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-rig",
+      "scope": "live_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-runtime",
+      "scope": "live_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "omega-sqlite",
+      "scope": "live_host",
+      "version": "1.14.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "once_cell",
+      "scope": "live_host",
+      "version": "1.21.4"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "openssl",
+      "scope": "live_host",
+      "version": "0.10.82"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "openssl-macros",
+      "scope": "live_host",
+      "version": "0.1.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "openssl-probe",
+      "scope": "live_host",
+      "version": "0.2.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "openssl-sys",
+      "scope": "live_host",
+      "version": "0.9.118"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "ordered-float",
+      "scope": "live_host",
+      "version": "5.5.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "outref",
+      "scope": "live_host",
+      "version": "0.5.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "parking_lot",
+      "scope": "live_host",
+      "version": "0.12.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "parking_lot_core",
+      "scope": "live_host",
+      "version": "0.9.12"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "percent-encoding",
+      "scope": "live_host",
+      "version": "2.3.2"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "pin-project-lite",
+      "scope": "live_host",
+      "version": "0.2.19"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "pkg-config",
+      "scope": "live_host",
+      "version": "0.3.34"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "potential_utf",
+      "scope": "live_host",
+      "version": "0.1.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "proc-macro2",
+      "scope": "live_host",
+      "version": "1.0.107"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "quote",
+      "scope": "live_host",
+      "version": "1.0.47"
+    },
+    {
+      "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      "license_file": null,
+      "name": "r-efi",
+      "scope": "live_host",
+      "version": "7.2.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "redox_syscall",
+      "scope": "live_host",
+      "version": "0.5.18"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ref-cast",
+      "scope": "live_host",
+      "version": "1.0.27"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "ref-cast-impl",
+      "scope": "live_host",
+      "version": "1.0.27"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "referencing",
+      "scope": "live_host",
+      "version": "0.66.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "regex",
+      "scope": "live_host",
+      "version": "1.13.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "regex-automata",
+      "scope": "live_host",
+      "version": "0.4.19"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "regex-syntax",
+      "scope": "live_host",
+      "version": "0.8.12"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "reqwest",
+      "scope": "live_host",
+      "version": "0.13.5"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rig-core",
+      "scope": "live_host",
+      "version": "0.47.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rig-http",
+      "scope": "live_host",
+      "version": "0.47.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rig-reqwest",
+      "scope": "live_host",
+      "version": "0.47.0"
+    },
+    {
+      "license": "Apache-2.0 AND ISC",
+      "license_file": null,
+      "name": "ring",
+      "scope": "live_host",
+      "version": "0.17.14"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rsqlite-vfs",
+      "scope": "live_host",
+      "version": "0.2.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "rusqlite",
+      "scope": "live_host",
+      "version": "0.44.0"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "rustix",
+      "scope": "live_host",
+      "version": "1.1.6"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "rustix-linux-procfs",
+      "scope": "live_host",
+      "version": "0.1.1"
+    },
+    {
+      "license": "Apache-2.0 OR ISC OR MIT",
+      "license_file": null,
+      "name": "rustls",
+      "scope": "live_host",
+      "version": "0.23.49"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "rustls-pki-types",
+      "scope": "live_host",
+      "version": "1.16.0"
+    },
+    {
+      "license": "ISC",
+      "license_file": null,
+      "name": "rustls-webpki",
+      "scope": "live_host",
+      "version": "0.103.17"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "rustversion",
+      "scope": "live_host",
+      "version": "1.0.23"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "schannel",
+      "scope": "live_host",
+      "version": "0.1.31"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "schemars",
+      "scope": "live_host",
+      "version": "1.2.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "schemars_derive",
+      "scope": "live_host",
+      "version": "1.2.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "scopeguard",
+      "scope": "live_host",
+      "version": "1.2.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "security-framework",
+      "scope": "live_host",
+      "version": "3.7.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "security-framework-sys",
+      "scope": "live_host",
+      "version": "2.17.0"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "send_wrapper",
+      "scope": "live_host",
+      "version": "0.6.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde",
+      "scope": "live_host",
+      "version": "1.0.230"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_core",
+      "scope": "live_host",
+      "version": "1.0.230"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_derive",
+      "scope": "live_host",
+      "version": "1.0.230"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_derive_internals",
+      "scope": "live_host",
+      "version": "0.30.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_json",
+      "scope": "live_host",
+      "version": "1.0.157"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "serde_path_to_error",
+      "scope": "live_host",
+      "version": "0.1.20"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "sha2",
+      "scope": "live_host",
+      "version": "0.11.3"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "shlex",
+      "scope": "live_host",
+      "version": "2.0.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "simdutf8",
+      "scope": "live_host",
+      "version": "0.1.5"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "slab",
+      "scope": "live_host",
+      "version": "0.4.12"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "smallvec",
+      "scope": "live_host",
+      "version": "1.16.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "socket2",
+      "scope": "live_host",
+      "version": "0.6.7"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "sqlite-wasm-rs",
+      "scope": "live_host",
+      "version": "0.7.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "stable_deref_trait",
+      "scope": "live_host",
+      "version": "1.2.1"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "strum",
+      "scope": "live_host",
+      "version": "0.28.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "strum_macros",
+      "scope": "live_host",
+      "version": "0.28.0"
+    },
+    {
+      "license": "BSD-3-Clause",
+      "license_file": null,
+      "name": "subtle",
+      "scope": "live_host",
+      "version": "2.6.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "syn",
+      "scope": "live_host",
+      "version": "2.0.119"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "syn",
+      "scope": "live_host",
+      "version": "3.0.10"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "sync_wrapper",
+      "scope": "live_host",
+      "version": "1.0.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "synstructure",
+      "scope": "live_host",
+      "version": "0.14.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "system-configuration",
+      "scope": "live_host",
+      "version": "0.8.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "system-configuration-sys",
+      "scope": "live_host",
+      "version": "0.6.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "tempfile",
+      "scope": "live_host",
+      "version": "3.27.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "thiserror",
+      "scope": "live_host",
+      "version": "2.0.21"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "thiserror-impl",
+      "scope": "live_host",
+      "version": "2.0.21"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "tinystr",
+      "scope": "live_host",
+      "version": "0.8.5"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio",
+      "scope": "live_host",
+      "version": "1.54.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio-macros",
+      "scope": "live_host",
+      "version": "2.7.2"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio-native-tls",
+      "scope": "live_host",
+      "version": "0.3.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "tokio-rustls",
+      "scope": "live_host",
+      "version": "0.26.6"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tokio-util",
+      "scope": "live_host",
+      "version": "0.7.20"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tower",
+      "scope": "live_host",
+      "version": "0.5.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tower-http",
+      "scope": "live_host",
+      "version": "0.6.11"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tower-layer",
+      "scope": "live_host",
+      "version": "0.3.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tower-service",
+      "scope": "live_host",
+      "version": "0.3.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing",
+      "scope": "live_host",
+      "version": "0.1.45"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing-attributes",
+      "scope": "live_host",
+      "version": "0.1.32"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "tracing-core",
+      "scope": "live_host",
+      "version": "0.1.37"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "try-lock",
+      "scope": "live_host",
+      "version": "0.2.5"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "typenum",
+      "scope": "live_host",
+      "version": "1.20.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "unicase",
+      "scope": "live_host",
+      "version": "2.10.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "license_file": null,
+      "name": "unicode-general-category",
+      "scope": "live_host",
+      "version": "1.1.0"
+    },
+    {
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "license_file": null,
+      "name": "unicode-ident",
+      "scope": "live_host",
+      "version": "1.0.27"
+    },
+    {
+      "license": "ISC",
+      "license_file": null,
+      "name": "untrusted",
+      "scope": "live_host",
+      "version": "0.9.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "url",
+      "scope": "live_host",
+      "version": "2.5.9"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "utf8_iter",
+      "scope": "live_host",
+      "version": "1.1.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "utf_types",
+      "scope": "live_host",
+      "version": "1.0.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "uuid",
+      "scope": "live_host",
+      "version": "1.29.3"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "uuid-simd",
+      "scope": "live_host",
+      "version": "0.8.0"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "vcpkg",
+      "scope": "live_host",
+      "version": "0.2.15"
+    },
+    {
+      "license": "MIT/Apache-2.0",
+      "license_file": null,
+      "name": "version_check",
+      "scope": "live_host",
+      "version": "0.9.5"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "vsimd",
+      "scope": "live_host",
+      "version": "0.8.0"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "want",
+      "scope": "live_host",
+      "version": "0.3.2"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "wasi",
+      "scope": "live_host",
+      "version": "0.11.1+wasi-snapshot-preview1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen",
+      "scope": "live_host",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen-futures",
+      "scope": "live_host",
+      "version": "0.4.80"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen-macro",
+      "scope": "live_host",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen-macro-support",
+      "scope": "live_host",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-bindgen-shared",
+      "scope": "live_host",
+      "version": "0.2.130"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "wasm-streams",
+      "scope": "live_host",
+      "version": "0.5.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "web-sys",
+      "scope": "live_host",
+      "version": "0.3.107"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "web-time",
+      "scope": "live_host",
+      "version": "1.1.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-link",
+      "scope": "live_host",
+      "version": "0.2.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-link",
+      "scope": "live_host",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-registry",
+      "scope": "live_host",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-result",
+      "scope": "live_host",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-strings",
+      "scope": "live_host",
+      "version": "0.101.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-sys",
+      "scope": "live_host",
+      "version": "0.52.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-sys",
+      "scope": "live_host",
+      "version": "0.61.2"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows-targets",
+      "scope": "live_host",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_aarch64_gnullvm",
+      "scope": "live_host",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_aarch64_msvc",
+      "scope": "live_host",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_i686_gnu",
+      "scope": "live_host",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_i686_gnullvm",
+      "scope": "live_host",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_i686_msvc",
+      "scope": "live_host",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_x86_64_gnu",
+      "scope": "live_host",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_x86_64_gnullvm",
+      "scope": "live_host",
+      "version": "0.52.6"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "license_file": null,
+      "name": "windows_x86_64_msvc",
+      "scope": "live_host",
+      "version": "0.52.6"
+    },
+    {
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "license_file": null,
+      "name": "winx",
+      "scope": "live_host",
+      "version": "0.36.5"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "writeable",
+      "scope": "live_host",
+      "version": "0.6.4"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "yoke",
+      "scope": "live_host",
+      "version": "0.8.4"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "yoke-derive",
+      "scope": "live_host",
+      "version": "0.8.4"
+    },
+    {
+      "license": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "zerocopy",
+      "scope": "live_host",
+      "version": "0.8.66"
+    },
+    {
+      "license": "BSD-2-Clause OR Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "zerocopy-derive",
+      "scope": "live_host",
+      "version": "0.8.66"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "zerofrom",
+      "scope": "live_host",
+      "version": "0.1.8"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "zerofrom-derive",
+      "scope": "live_host",
+      "version": "0.1.8"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "license_file": null,
+      "name": "zeroize",
+      "scope": "live_host",
+      "version": "1.9.2"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "zerotrie",
+      "scope": "live_host",
+      "version": "0.2.5"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "zerovec",
+      "scope": "live_host",
+      "version": "0.11.9"
+    },
+    {
+      "license": "Unicode-3.0",
+      "license_file": null,
+      "name": "zerovec-derive",
+      "scope": "live_host",
+      "version": "0.11.7"
+    },
+    {
+      "license": "MIT",
+      "license_file": null,
+      "name": "zmij",
+      "scope": "live_host",
+      "version": "1.0.23"
+    }
+  ],
+  "format": "omega-license-precheck-v1",
+  "legal_approval": {
+    "approval_reference": "personal-project-maintainer-attestation-1.14.0",
+    "approved_by": "project-maintainer-self-attestation",
+    "status": "accepted_by_maintainer"
+  },
+  "license_file": {
+    "apache_text": true,
+    "path": "LICENSE",
+    "present": true
+  },
+  "missing_metadata": [],
+  "status": "passed",
+  "workspace_metadata": [
+    {
+      "license": "Apache-2.0",
+      "path": "Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "apps/acp/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "apps/cli/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega-coding/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega-core/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega-evals/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega-extensions/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega-host/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega-mcp/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega-protocol/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega-rig/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega-runtime/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega-sqlite/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "crates/omega-tui/Cargo.toml"
+    },
+    {
+      "license": "Apache-2.0",
+      "path": "examples/live_host/Cargo.toml"
+    },
+    {
+      "license": "workspace",
+      "path": "examples/provider_probe/Cargo.toml"
+    },
+    {
+      "license": "Apache-2.0",
+      "path": "examples/rc_host/Cargo.toml"
+    }
+  ]
+}

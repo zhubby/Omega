@@ -1,8 +1,16 @@
-# 1.1.0 发布准备与稳定性门禁
+# 1.14.0 发布准备与稳定性门禁
 
 ## 当前状态
 
-当前工作区版本为 `1.1.0`。M19 至 M22 的验收记录对应 `0.1.0`。GitHub Actions 配置覆盖 Linux x86_64 与 macOS arm64。门禁通过不等于已发布 RC 或正式版，也不代表生产环境、真实云模型或所有操作系统已验证。
+当前工作区版本为 `1.14.0`。M19 至 M22 的历史记录对应 `0.1.0`。本轮只在 Linux x86_64 上验收一个架构。GitHub Actions 的其他矩阵项不构成本轮发布支持声明。门禁通过不等于已发布 RC 或正式版，也不代表生产环境、真实云模型或所有操作系统已验证。
+
+## 1.14.0 本地候选版
+
+2026-12-24，Linux x86_64 的同一快照通过 RC 17/17、分发 19/19 和[本地模型与真实编辑器技术验收](live-acceptance.md) 26/26。R1 完成 36 次同模型对照，R3 完成 Linux 单架构交付验收。参阅[操作与验证指南](guide/roadmap-1.14.md)和[逐项验收清单](guide/pi-gap-plan.md)。当时的演练记录保留 `publication_ready=false`。正式版请查阅[发布清单](release-approval-checklist.md)和[下载验签步骤](distribution-acceptance.md#verify)。
+
+## 1.9.0 本地验收
+
+请按[集成与升级指南](guide/roadmap-1.9.md)复核新增宿主、兼容性、评测与本机安装。
 
 ## v1.1.0 工具安全控制
 
@@ -10,7 +18,7 @@
 
 M20 在此基础上提供[独立源码与产物宿主演练](rc-acceptance.md)，由 `sh scripts/rc-check.sh` 生成分阶段报告。该入口补上交付预检证据，但仍不等同于公开发布或真实供应商验收。
 
-M21 增加[源码与二进制分发演练](distribution-acceptance.md)，冻结 Darwin arm64 本地交付范围和实际工具基线，验证打包、解包后的源码与宿主。许可证与公开分发渠道仍未决，不承诺 MSRV、其他平台或 crates.io 安装。
+M21 增加[源码与二进制分发演练](distribution-acceptance.md)，验证打包、解包后的源码与宿主。本轮发布范围冻结为 Linux x86_64，交付源码包和二进制包。本版采用 Apache-2.0 许可证，Linux x86_64 的最低 Rust/Cargo 版本为 1.97.1。源码和二进制包通过 [GitHub Release](https://github.com/zhubby/Omega/releases/tag/v1.14.0) 分发。
 
 ## v1.0.0 完整性校验与只读存储
 
@@ -54,7 +62,7 @@ cargo clippy --offline --locked --workspace --all-targets -- -D warnings
 cargo test --offline --locked --workspace
 ```
 
-前置条件：已安装支持 Rust 2024 edition 的工具链、rustfmt、Clippy、Python 3、POSIX shell，以及本地构建所需的编译/链接工具。依赖必须已缓存；首次准备缓存需要联网，门禁本身不下载依赖。`Cargo.lock` 必须与 manifests 一致，否则门禁失败，不自动更新锁文件。当前未声明经验证的最低 Rust 版本，不能把 edition 的最低版本当作依赖栈的 MSRV 承诺。
+前置条件：已安装支持 Rust 2024 edition 的工具链、rustfmt、Clippy、Python 3、POSIX shell，以及本地构建所需的编译/链接工具。依赖必须已缓存；首次准备缓存需要联网，门禁本身不下载依赖。`Cargo.lock` 必须与 manifests 一致，否则门禁失败，不自动更新锁文件。Linux x86_64 的 MSRV 由独立的 Rust/Cargo 1.97.1 工具链检查覆盖。
 
 脚本设置 `CARGO_NET_OFFLINE=true`，任一步失败立即停止并返回该命令退出码，不打印成功结论。正常门禁包含测试构建与 doctest，不执行 `--ignored`、发布、版本提升或真实模型请求。门禁自身以假 Cargo 子进程测试顺序、工作目录、离线参数、前置条件及失败传播，不递归执行真实 Cargo。
 
@@ -98,20 +106,24 @@ cargo test --offline --locked --workspace
 cargo test --offline --locked -p omega-rig --test protocols live_local -- --ignored --nocapture
 ```
 
-这需要自行启动 README 所述的本地 llama-server（18991）。真实云服务、认证、供应商用量/限流行为需要另行明确验证，不从本地 SSE 夹具推断。门禁脚本支持 POSIX shell；假可执行文件门禁测试限 Unix。Windows 原生门禁与完整 Linux 测试结果在未实测前不作承诺。
+这需要自行启动 README 所述的本地 llama-server（18991）。真实云服务、认证、供应商用量和限流行为需要另行验证。门禁脚本支持 POSIX shell，假可执行文件门禁测试限 Unix。Windows 原生门禁未验证。
 
 ## 后续 RC 与正式版清单
 
 以下事项是后续发布条件，不由 M19 离线测试自动判定：
 
-- [x] M20 本机交付演练：显式清单导出独立源码，全新 target 离线构建，验收迁移后的 SDK/CLI/ACP release 产物并保留报告；见 [验收记录](rc-acceptance.md)。仅覆盖 Darwin arm64 与本地脚本模型，不替代下面的真实发布条件。
-- [x] M21 本机分发演练：同一 RC 快照生成源码/二进制包，解包后以全新 target 和包内 CLI/ACP 完成 17 阶段验收；见 [交付记录](distribution-acceptance.md)。只是本机演练，不是公开发行或另一台机器验收。
-- [ ] M22 真实宿主验收：工具实施及两协议本地 SDK/CLI 自动验收已完成（19 通过、1 blocked），仍缺真实 ACP 客户端证据及封版决策；见 [使用与执行记录](live-acceptance.md)。工具实施不等于全部外部条件通过。
-- [ ] 在干净 checkout 中重跑门禁，记录 OS、Rust、Cargo、Python 版本与日志。
-- [ ] 确定支持平台和 MSRV；在每个承诺的平台上验证，不用单机结果替代。
-- [ ] 确认发布方式（内部/二进制/crates.io）、包名可用性、许可证、包元数据和依赖发布顺序，执行对应打包预检。
-- [ ] 用真实宿主跑一轮 RC：SDK 查询、CLI 审批/核对、ACP 重连与受限写入。
-- [ ] 记录 RC 缺陷与回归证据；存在破坏性问题或未解决的数据安全问题则阻止正式发布。
-- [ ] 单独批准后统一提升候选版本；RC 验收结束再单独批准 `1.0.0`，更新 CHANGELOG 与发布说明。
+- [x] M20 在 Linux x86_64 上从 213 个文件导出独立源码，在新 target 中验证 SDK 与四个产品，见[验收记录](rc-acceptance.md)。
+- [x] M21 用同一 RC 快照生成两个分发包，解包后重跑源码门禁和产物测试，见[交付记录](distribution-acceptance.md)。
+- [x] M22 的本机技术验收通过。四种协议共用本地 Qwen3，Gemini 通过适配器接入。外部 Neovim 客户端的六项结果来自 AI 操作者声明，见[使用与执行记录](live-acceptance.md)。历史两协议版本的阻塞记录仍保留。
+- [x] 在干净 checkout 中重跑门禁，记录 OS、Rust、Cargo、Python 版本与日志。证据见 `evidence/1.14.0-linux-x86_64/engineering/clean-checkout-report.json`，临时快照 Git 状态为空，`release-check`、文档检查和 Python 回归均通过。
+- [x] 移除当前锁文件中的 `chrono` → `RUSTSEC-2026-0543` 无维护依赖链。三个 Linux 锁文件审计均为 0 漏洞、0 警告，摘要见 `target/v14/r3-audit/summary.json`。
+- [x] 落地正式发行签名方案。`scripts/release_sign.py` 和 `scripts/tests/test_release_sign.py` 已覆盖 RSA-PSS-SHA256 签名、密钥匹配、包篡改、信封篡改和失败验证。正式签名绑定两个归档和公钥指纹。
+- [x] 冻结本轮支持范围为 Linux x86_64，并以 Rust/Cargo 1.97.1 验证 MSRV。证据见 `evidence/1.14.0-linux-x86_64/engineering/msrv-candidate.json`。
+- [x] 完成 Apache-2.0 元数据、许可证文本和预检。根 workspace、RC host 和 live host 的 741 条依赖许可证元数据及 cargo-audit 复核均已通过，个人项目维护者已接受该许可证方案。证据见 `evidence/1.14.0-linux-x86_64/engineering/dependency-license-audit.json`。
+- [x] 接受受控 GitHub Release 作为 Linux x86_64 源码和二进制包渠道，要求独立公钥分发、签名、撤回与回滚。渠道预检见 `evidence/1.14.0-linux-x86_64/engineering/channel-precheck.json`。
+- [x] 完成个人项目维护者自确认。签名和发布采用同一份批准记录，见 `evidence/1.14.0-linux-x86_64/engineering/release-approval.json`。
+- [x] 对当前 1.14.0 Linux x86_64 候选包完成真实宿主、CLI 审批与外部核对、ACP 重连、R1 同模型对照和 R3 交付验收。
+- [x] 修正 RC 快照缺少测试所需证据的问题，补齐二进制包的许可证，并核对包内版本和验签说明。
+- [x] 更新 1.14.0 的 CHANGELOG 和发布说明。
 
 M19 不宣称已完成这些发布步骤，也不创建 tag、commit、发行附件或 registry 发布。

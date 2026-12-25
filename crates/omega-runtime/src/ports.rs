@@ -61,24 +61,67 @@ pub struct ToolSpec {
     pub binding: String,
     pub name: String,
     pub schema: Value,
-    /// Optional JSON Schema for the executor result.
-    pub output_schema: Option<Value>,
-    pub capabilities: ToolCapabilities,
-    /// Maximum number of executions in flight for this tool. `None` is unlimited.
-    pub max_concurrency: Option<usize>,
 }
+
 impl ToolSpec {
     pub fn new(name: impl Into<String>, schema: Value) -> Self {
         Self {
             binding: "v1".into(),
             name: name.into(),
             schema,
-            output_schema: None,
-            capabilities: ToolCapabilities::default(),
-            max_concurrency: None,
         }
     }
+    pub fn with_output_schema(self, schema: Value) -> ConfiguredTool {
+        ConfiguredTool::from(self).with_output_schema(schema)
+    }
+    pub fn with_capabilities(self, capabilities: ToolCapabilities) -> ConfiguredTool {
+        ConfiguredTool::from(self).with_capabilities(capabilities)
+    }
+    pub fn with_max_concurrency(self, limit: usize) -> ConfiguredTool {
+        ConfiguredTool::from(self).with_max_concurrency(limit)
+    }
+}
 
+/// Registration-only controls. The model sees only the underlying ToolSpec.
+/// Keeping these separate preserves the three-field v1 SDK literal.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct ConfiguredTool {
+    pub spec: ToolSpec,
+    pub output_schema: Option<Value>,
+    pub capabilities: ToolCapabilities,
+    pub max_concurrency: Option<usize>,
+    pub parallel: bool,
+}
+
+impl From<ToolSpec> for ConfiguredTool {
+    fn from(spec: ToolSpec) -> Self {
+        Self {
+            spec,
+            output_schema: None,
+            capabilities: ToolCapabilities::none(),
+            max_concurrency: None,
+            parallel: false,
+        }
+    }
+}
+impl std::ops::Deref for ConfiguredTool {
+    type Target = ToolSpec;
+    fn deref(&self) -> &ToolSpec {
+        &self.spec
+    }
+}
+impl std::ops::DerefMut for ConfiguredTool {
+    fn deref_mut(&mut self) -> &mut ToolSpec {
+        &mut self.spec
+    }
+}
+impl ConfiguredTool {
+    /// Opt an independent, replay-safe read into bounded parallel batches.
+    pub fn independent_read(mut self) -> Self {
+        self.parallel = true;
+        self
+    }
     pub fn with_output_schema(mut self, schema: Value) -> Self {
         self.output_schema = Some(schema);
         self
@@ -110,6 +153,33 @@ pub type ModelStream = BoxStream<'static, Result<Frame, String>>;
 
 pub trait Model: Send + Sync {
     fn stream(&self, request: ModelRequest, cancel: CancellationToken) -> ModelStream;
+    /// Rich requests are opt-in. Legacy models retain the original text
+    /// interface and fail explicitly before attempting image input.
+    fn supports_images(&self) -> bool {
+        false
+    }
+    fn stream_content(
+        &self,
+        request: ModelRequest,
+        content: crate::ContentHistory,
+        cancel: CancellationToken,
+        observer: crate::ModelObserver,
+    ) -> ModelStream {
+        if content.has_images() {
+            return Box::pin(stream::once(async {
+                Err("model does not support image input".into())
+            }));
+        }
+        self.stream_observed(request, cancel, observer)
+    }
+    fn stream_observed(
+        &self,
+        request: ModelRequest,
+        cancel: CancellationToken,
+        _observer: crate::ModelObserver,
+    ) -> ModelStream {
+        self.stream(request, cancel)
+    }
 }
 
 pub trait ContextBuilder: Send + Sync {
@@ -153,8 +223,24 @@ impl<Rule: Fn(&Call) -> bool + Send + Sync> Policy for Rule {
     }
 }
 
-pub struct AuthorizedAction(pub(crate) Call, pub(crate) String, pub(crate) Option<Value>);
+pub struct AuthorizedAction(
+    pub(crate) Call,
+    pub(crate) String,
+    pub(crate) Option<Value>,
+    pub(crate) crate::EventStream,
+);
 impl AuthorizedAction {
+    /// Transient output for the current tool. Never persisted or added to model history.
+    pub fn progress(&self, text: impl Into<String>) {
+        let mut text = text.into();
+        if text.len() > 16384 {
+            text.truncate(text.floor_char_boundary(16384));
+        }
+        let _ = self.3.publish(crate::RuntimeEvent::ToolOutputDelta {
+            call_id: self.0.id.clone(),
+            text,
+        });
+    }
     pub fn idempotency_key(&self) -> &str {
         &self.1
     }

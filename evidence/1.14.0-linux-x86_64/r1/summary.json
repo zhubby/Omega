@@ -1,0 +1,168 @@
+{
+  "format": "omega-r1-linux-evidence-v1",
+  "target": {
+    "system": "Linux",
+    "machine": "x86_64",
+    "label": "linux-x86_64"
+  },
+  "source_identity": "aba2c73b45af68fa988978a8916f87788db647e54f36819b98059c4d3090186c",
+  "packages": {
+    "source": {
+      "name": "omega-1.14.0-source.tar.gz",
+      "bytes": 553318,
+      "sha256": "5f314f2adcef4a485796b19a598ff07d7da267cc60feabe116efb0e079c8e5e2"
+    },
+    "binaries": {
+      "name": "omega-1.14.0-linux-x86_64.tar.gz",
+      "bytes": 43835036,
+      "sha256": "05f0535082975408b2544d0da880592a46c1a7e27ff373cdad541c11aad3badc"
+    }
+  },
+  "model": {
+    "id": "qwen3-0.6b-7f403014",
+    "weights_sha256": "7f4030143c1c477224c5434f8272c662a8b042079a0a584f0a27a1684fe2e1fa",
+    "server": "llama.cpp b12359-b1b770d90d",
+    "settings": {
+      "temperature": 0,
+      "seed": 42,
+      "reasoning": "off"
+    }
+  },
+  "clients": {
+    "omega": {
+      "version": "omega-cli 1.14.0",
+      "sha256": "646d30ea2ee02e380cf46670c4daa5a567b4edfc4e7ebcbe39b34b742aca9b36"
+    },
+    "pi": {
+      "version": "1.10.0",
+      "sha256": "751cbf0ae60a3783a90c9490798cfdd79fa2e49fda1125ea8a87658af6a1b4f2"
+    },
+    "evals": {
+      "version": "omega-evals 1.14.0",
+      "sha256": "a9d1bb8db5ab1edda3fe8a555ee58277d10973146c1c5343d585a9e712e0e8f4"
+    }
+  },
+  "budget": {
+    "turns": 8,
+    "max_tokens": 256,
+    "temperature": 0,
+    "tool_calls": 20,
+    "timeout": 180
+  },
+  "trials": 36,
+  "reports": {
+    "cross-file.json": "929664158727e03ea121ad9e8745a0252e47e31c768527aa7701c292a7c52fba",
+    "large-file.json": "8ce6c16240e27015f813066d5eeb5094a5cdb48d1b4cb860bd9668c7b0d0670f",
+    "project-rules.json": "a911efc47508ee933a8a8dd438d197e31d202ec187c49af4651e7049ac3158bb",
+    "rejection.json": "2726df255bc66e8ee20062f12f6d21c413aade9905ef2575dd7c34c5987ab076",
+    "single.json": "b54d52f950a6bf4c7ebc428afeebc5275365708b7420e97e1e47314164c49ad1",
+    "targeted-test.json": "3c6f67d4e5beb9553a9ac02880b03f53243bbb1d88f8a06ae28d613cd2bba865"
+  },
+  "aggregate_sha256": "7746a6fb5ab8e24481160041b1d92c7f944a02e7c2d1fa0b91f80d582c85f9ac",
+  "summary": {
+    "omega": {
+      "trials": 18,
+      "passed": 3,
+      "failures": {
+        "content": 15
+      },
+      "by_scenario": {
+        "cross-file": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "large-file": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "project-rules": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "rejection": {
+          "trials": 3,
+          "passed": 3,
+          "failures": {}
+        },
+        "single": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "targeted-test": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        }
+      }
+    },
+    "pi": {
+      "trials": 18,
+      "passed": 3,
+      "failures": {
+        "content": 15
+      },
+      "by_scenario": {
+        "cross-file": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "large-file": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "project-rules": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "rejection": {
+          "trials": 3,
+          "passed": 3,
+          "failures": {}
+        },
+        "single": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "targeted-test": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        }
+      }
+    }
+  },
+  "unpaired": {},
+  "limitations": [
+    "Six scenarios are paired with three trials per client. Recovery and long-context are excluded from the paired set.",
+    "A passed trial means the independent verifier observed the expected file state and tool workflow. It does not establish general superiority.",
+    "Model outputs that failed to complete the requested edits remain in the denominator."
+  ]
+}

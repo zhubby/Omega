@@ -23,8 +23,83 @@ pub struct SessionSummary {
     pub event_count: usize,
 }
 
-pub struct SqliteStore(Mutex<Connection>);
+// A writer owns an exclusive SQLite connection. A validated revision is valid
+// until the next write through this store. Read-only connections never cache.
+pub struct SqliteStore(
+    Mutex<Connection>,
+    Mutex<std::collections::HashMap<String, i64>>,
+    bool,
+);
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Branch {
+    pub name: String,
+    pub parent: Option<String>,
+    pub command: Option<String>,
+    pub summary: Option<String>,
+}
 impl SqliteStore {
+    /// Filter by name or explicit summary. Never searches raw conversation text.
+    pub fn branches(&self, query: &str) -> Result<Vec<Branch>, Error> {
+        let db = self.0.lock().map_err(|_| Error::Storage)?;
+        let linked:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='session_branches' AND type='table')",[],|r|r.get(0)).map_err(|_|Error::Storage)?;
+        let mut stmt=db.prepare(if linked {
+            "SELECT id,parent,command,summary FROM sessions LEFT JOIN session_branches ON sessions.id=session_branches.name ORDER BY id"
+        }else{"SELECT id,NULL,NULL,NULL FROM sessions ORDER BY id"}).map_err(|_|Error::Storage)?;
+        let query = query.to_lowercase();
+        let mut results = Vec::new();
+        let mut rows = stmt.query([]).map_err(|_| Error::Storage)?;
+        while let Some(row) = rows.next().map_err(|_| Error::Storage)? {
+            let b = Branch {
+                name: row.get(0).map_err(|_| Error::Storage)?,
+                parent: row.get(1).map_err(|_| Error::Storage)?,
+                command: row.get(2).map_err(|_| Error::Storage)?,
+                summary: row.get(3).map_err(|_| Error::Storage)?,
+            };
+            if b.name.to_lowercase().contains(&query)
+                || b.summary
+                    .as_deref()
+                    .is_some_and(|s| s.to_lowercase().contains(&query))
+            {
+                results.push(b);
+            }
+        }
+        Ok(results)
+    }
+    pub fn clone_session(
+        &self,
+        source: &str,
+        destination: &str,
+        summary: Option<&str>,
+    ) -> Result<(), Error> {
+        let page = self.command(source, None)?;
+        let last = page.runs.first().ok_or(Error::Stale)?;
+        self.fork_with_summary(source, &last.command, destination, summary)
+    }
+    pub fn fork_with_summary(
+        &self,
+        source: &str,
+        command: &str,
+        destination: &str,
+        summary: Option<&str>,
+    ) -> Result<(), Error> {
+        if summary.is_some_and(|v| v.len() > 4096 || v.chars().any(char::is_control)) {
+            return Err(Error::Configuration);
+        }
+        omega_runtime::SessionId::new(destination).map_err(|_| Error::Configuration)?;
+        let branch = self.load(source)?.branch(command)?;
+        self.save(
+            destination,
+            &branch,
+            false,
+            Some((source, command, summary)),
+            0,
+        )
+    }
+    /// Create a new session through a completed command. Files are untouched.
+    pub fn fork(&self, source: &str, command: &str, destination: &str) -> Result<(), Error> {
+        self.fork_with_summary(source, command, destination, None)
+    }
+
     pub fn session_keys(&self) -> Result<Vec<String>, Error> {
         let db = self.0.lock().map_err(|_| Error::Storage)?;
         let mut statement = db
@@ -194,7 +269,7 @@ impl SqliteStore {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         db.busy_timeout(std::time::Duration::ZERO)?;
         db.execute_batch("PRAGMA query_only=ON;")?;
-        Ok(Self(Mutex::new(db)))
+        Ok(Self(Mutex::new(db), Default::default(), false))
     }
 
     fn initialize(db: Connection, create_schema: bool) -> rusqlite::Result<Self> {
@@ -206,7 +281,7 @@ impl SqliteStore {
             db.execute_batch("CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,revision INTEGER NOT NULL, body TEXT NOT NULL CHECK(json_valid(body)),version INTEGER NOT NULL DEFAULT 1);")?;
         }
         db.execute_batch("COMMIT;")?;
-        Ok(Self(Mutex::new(db)))
+        Ok(Self(Mutex::new(db), Default::default(), true))
     }
 
     /// Validate every stored session and return the number of valid sessions.
@@ -219,21 +294,32 @@ impl SqliteStore {
         }
         Ok(keys.len())
     }
-    fn save(&self, key: &str, next: &Session, latest_only: bool) -> Result<(), Error> {
+    fn save(
+        &self,
+        key: &str,
+        next: &Session,
+        latest_only: bool,
+        origin: Option<(&str, &str, Option<&str>)>,
+        offset: usize,
+    ) -> Result<(), Error> {
         if next.revision <= 0 {
             return Err(Error::Conflict);
         }
-        let archived = next.runs.len().saturating_sub(1);
+        let local = next.runs.len().saturating_sub(1);
+        let total = offset.checked_add(next.runs.len()).ok_or(Error::Storage)?;
+        let archived = offset.checked_add(local).ok_or(Error::Storage)?;
         let head = Head {
             revision: next.revision,
             archived,
-            runs: &next.runs[archived..],
+            runs: &next.runs[local..],
         };
         let body = serde_json::to_string(&head).map_err(|_| Error::Storage)?;
         let mut db = self.0.lock().map_err(|_| Error::Storage)?;
         let tx = db.transaction().map_err(|_| Error::Storage)?;
         let current = read_row(&tx, key)?;
-        if current.as_ref().map_or(0, |row| row.revision) != next.revision - 1 {
+        if (origin.is_some() && current.is_some())
+            || current.as_ref().map_or(0, |row| row.revision) != next.revision - 1
+        {
             return Err(Error::Conflict);
         }
 
@@ -247,11 +333,11 @@ impl SqliteStore {
             let old = row.head()?;
             let count = old.archived + old.runs.len();
             let last = next.runs.last().ok_or(Error::Storage)?;
-            if count.checked_add(1) == Some(next.runs.len()) {
+            if count.checked_add(1) == Some(total) {
                 if let Some(previous) = old.runs.first() {
                     archive(&tx, key, old.archived, previous)?;
                 }
-            } else if next.runs.len() != count
+            } else if total != count
                 || old
                     .runs
                     .first()
@@ -260,6 +346,9 @@ impl SqliteStore {
                 return Err(Error::Conflict);
             }
         } else {
+            if offset != 0 {
+                return Err(Error::Conflict);
+            }
             tx.execute_batch(
                 "CREATE TABLE IF NOT EXISTS session_runs(
                     session_id TEXT NOT NULL,
@@ -275,6 +364,7 @@ impl SqliteStore {
                 archive(&tx, key, ordinal, run)?;
             }
         }
+        tx.execute_batch("CREATE INDEX IF NOT EXISTS omega_commands ON session_runs(session_id,json_extract(body,'$.command'));").map_err(|_|Error::Storage)?;
         let sql = if current.is_none() {
             "INSERT INTO sessions(id,revision,body,version) VALUES (?1,?2,?3,?4) ON CONFLICT DO NOTHING"
         } else {
@@ -287,7 +377,23 @@ impl SqliteStore {
         {
             return Err(Error::Conflict);
         }
-        tx.commit().map_err(|_| Error::Storage)
+        if let Some((parent, command, summary)) = origin {
+            tx.execute_batch("CREATE TABLE IF NOT EXISTS session_branches(name TEXT PRIMARY KEY, parent TEXT NOT NULL, command TEXT NOT NULL, summary TEXT);").map_err(|_|Error::Storage)?;
+            tx.execute(
+                "INSERT INTO session_branches VALUES (?1,?2,?3,?4)",
+                params![key, parent, command, summary],
+            )
+            .map_err(|_| Error::Storage)?;
+        }
+        tx.commit().map_err(|_| Error::Storage)?;
+        let mut cache = self.1.lock().map_err(|_| Error::Storage)?;
+        if latest_only && (current.is_none() || cache.get(key).copied() == Some(next.revision - 1))
+        {
+            cache.insert(key.to_owned(), next.revision);
+        } else {
+            cache.remove(key);
+        }
+        Ok(())
     }
 }
 
@@ -460,6 +566,61 @@ impl Head<Vec<Record>> {
 }
 
 impl RunStore for SqliteStore {
+    fn load_for(&self, key: &str, command: &str, prior: usize) -> Result<(usize, Session), Error> {
+        if self.2 {
+            let db = self.0.lock().map_err(|_| Error::Storage)?;
+            if let Some(row) = read_row(&db, key)?
+                && row.version == SNAPSHOT_VERSION
+                && self.1.lock().map_err(|_| Error::Storage)?.get(key) == Some(&row.revision)
+            {
+                let head = row.head()?;
+                let offset = head.archived.saturating_sub(prior);
+                let archived: bool = db
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM session_runs WHERE session_id=?1
+                        AND json_extract(body,'$.command')=?2 AND ordinal<?3)",
+                        params![
+                            key,
+                            command,
+                            i64::try_from(offset).map_err(|_| Error::Storage)?
+                        ],
+                        |row| row.get(0),
+                    )
+                    .map_err(|_| Error::Storage)?;
+                if !archived {
+                    let page = head.page(&db, key, offset, prior.saturating_add(1))?;
+                    if !page.runs.iter().any(|r| {
+                        r.command == command
+                            && r.events
+                                .last()
+                                .is_some_and(|e| matches!(e, Event::Ended(_)))
+                    }) {
+                        return Ok((
+                            offset,
+                            Session {
+                                revision: page.revision,
+                                runs: page.runs,
+                            },
+                        ));
+                    }
+                }
+            }
+        }
+        // The first load after reopening always checks the entire archive.
+        let session = self.load(key)?;
+        session.validate()?;
+        if self.2 {
+            self.1
+                .lock()
+                .map_err(|_| Error::Storage)?
+                .insert(key.into(), session.revision);
+        }
+        Ok((0, session))
+    }
+    fn commit_suffix(&self, key: &str, offset: usize, next: &Session) -> Result<(), Error> {
+        self.save(key, next, true, None, offset)
+    }
+
     fn load(&self, key: &str) -> Result<Session, Error> {
         let db = self.0.lock().map_err(|_| Error::Storage)?;
         let Some(row) = read_row(&db, key)? else {
@@ -496,10 +657,10 @@ impl RunStore for SqliteStore {
         })
     }
     fn commit(&self, key: &str, next: &Session) -> Result<(), Error> {
-        self.save(key, next, false)
+        self.save(key, next, false, None, 0)
     }
     fn commit_latest(&self, key: &str, next: &Session) -> Result<(), Error> {
-        self.save(key, next, true)
+        self.save(key, next, true, None, 0)
     }
 
     fn page(&self, key: &str, offset: usize, limit: usize) -> Result<SessionPage, Error> {

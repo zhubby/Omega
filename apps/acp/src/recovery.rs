@@ -48,7 +48,7 @@ pub enum Decision {
 
 struct Inspection {
     report: Value,
-    runtime: Runtime,
+    runtime: Option<Runtime>,
     key: String,
     revision: i64,
     ticket: Ticket,
@@ -56,6 +56,37 @@ struct Inspection {
 
 fn phase_name(phase: &Phase) -> &'static str {
     phase.as_str()
+}
+
+// The runtime wraps its initial identity in additional JSON tuples for
+// optional settings. Inspect only the pinned identity, never the external service.
+fn verify_offline(options: &Options, record: &omega::Record, ticket: &Ticket) -> Result<()> {
+    let expected = super::host_version(options, true).map_err(|(_, reason)| reason)?;
+    // Operators must specify an inspection root even for external-only sessions.
+    let external_only = super::host_version(options, false).map_err(|(_, reason)| reason)?;
+    let allow_external_only =
+        !options.allow_write && !omega_coding::is_coding_tool(&ticket.call.name);
+    let mut identity: Value = serde_json::from_str(&record.config)?;
+    for _ in 0..10 {
+        if identity[0].as_str() == Some(&expected)
+            || (allow_external_only && identity[0].as_str() == Some(&external_only))
+        {
+            let tools = identity[3].as_array().ok_or("missing stored catalog")?;
+            if identity[1] != json!(["acp", 300])
+                || !tools
+                    .iter()
+                    .any(|t| t[0] == ticket.call.name && t[5] == ticket.binding)
+            {
+                return Err("ticket does not match the original catalog".into());
+            }
+            return Ok(());
+        }
+        let inner = identity[0]
+            .as_str()
+            .ok_or("recovery configuration mismatch")?;
+        identity = serde_json::from_str(inner).map_err(|_| "recovery configuration mismatch")?;
+    }
+    Err("recovery configuration mismatch".into())
 }
 
 fn inspect(options: &Options, store: Arc<SqliteStore>, selector: &Selector) -> Result<Inspection> {
@@ -72,10 +103,41 @@ fn inspect(options: &Options, store: Arc<SqliteStore>, selector: &Selector) -> R
     }
     let session = selector.session.to_string();
     let key = serde_json::to_string(&("acp-v1", &session, &cwd))?;
-    let runtime = build_runtime(options, store.clone(), &cwd).map_err(|(_, reason)| reason)?;
-    let (revision, ticket) = runtime.inspect_reconciliation(&key)?;
-    if !unresolved_write(&omega::Phase::Reconcile(ticket.clone())) {
-        return Err("not a coding write".into());
+    let snapshot = store.load(&key)?;
+    snapshot.validate()?;
+    let record = snapshot.runs.last().ok_or("missing run")?;
+    let revision = snapshot.revision;
+    let (Phase::Executing(ticket) | Phase::Reconcile(ticket)) = &record.phase else {
+        return Err("missing pending effects".into());
+    };
+    let ticket = ticket.clone();
+    if ticket.principal != "acp"
+        || ticket.replay_safe
+        || matches!(record.events.last(), Some(Event::Ended(_)))
+    {
+        return Err("not an unresolved ACP effect".into());
+    }
+    let runtime = if options.host.mcp_config.is_some() || options.host.extensions.is_some() {
+        verify_offline(options, record, &ticket)?;
+        None
+    } else {
+        let runtime = build_runtime(options, store.clone(), &cwd).map_err(|(_, reason)| reason)?;
+        runtime.inspect_reconciliation(&key)?;
+        Some(runtime)
+    };
+    let external = !omega_coding::is_write_tool(&ticket.call.name);
+    if external {
+        let report = json!({"format":"omega-acp-recovery-v1","database":options.db.canonicalize()?,"sessionId":session,"cwd":cwd,"workspaceRoot":root,"revision":revision,"command":record.command,"config":record.config,"phase":phase_name(&record.phase),"ticket":ticket,"classification":"external"});
+        return Ok(Inspection {
+            report,
+            runtime,
+            key,
+            revision,
+            ticket,
+        });
+    }
+    if !options.allow_write {
+        return Err("--allow-write is required for coding write recovery".into());
     }
     let prepared = ticket.prepared.as_ref().ok_or("missing prepared diff")?;
     let path = prepared["path"].as_str().ok_or("missing prepared path")?;
@@ -89,7 +151,14 @@ fn inspect(options: &Options, store: Arc<SqliteStore>, selector: &Selector) -> R
         .ok_or("missing prepared newText")?;
     let workspace = RestrictedWorkspace::new(&cwd)?;
     let current = workspace
-        .read_optional_limited(path, 65_536)
+        .read_optional_limited(
+            path,
+            if options.host.large_edits && ticket.call.name == "edit_file" {
+                4 * 1024 * 1024
+            } else {
+                65_536
+            },
+        )
         .and_then(|bytes| {
             bytes
                 .map(|bytes| {
@@ -121,8 +190,6 @@ fn inspect(options: &Options, store: Arc<SqliteStore>, selector: &Selector) -> R
             json!({"state":"unavailable","reason":reason}),
         ),
     };
-    let snapshot = store.load(&key)?;
-    let record = snapshot.runs.last().ok_or("missing run")?;
     let report = json!({
         "format":"omega-acp-recovery-v1", "database":options.db.canonicalize()?,
         "sessionId":session, "cwd":cwd, "workspaceRoot":root,
@@ -143,9 +210,6 @@ pub fn run(options: &Options, store: Arc<SqliteStore>, command: &Command) -> Res
         .workspace_root
         .as_ref()
         .ok_or("--workspace-root is required for recovery")?;
-    if !options.allow_write {
-        return Err("--allow-write is required for coding write recovery".into());
-    }
     let Command::Recovery { action } = command;
     let output = match action {
         Action::List => {
@@ -181,14 +245,19 @@ pub fn run(options: &Options, store: Arc<SqliteStore>, command: &Command) -> Res
             reason,
         } => {
             let mut bytes = Vec::new();
+            let limit = if options.host.large_edits {
+                96 * 1024 * 1024
+            } else {
+                2_097_152
+            };
             std::fs::File::open(evidence)?
-                .take(2_097_153)
+                .take(limit + 1)
                 .read_to_end(&mut bytes)?;
-            if bytes.len() > 2_097_152 {
-                return Err("evidence exceeds 2 MiB".into());
+            if bytes.len() as u64 > limit {
+                return Err("evidence exceeds size limit".into());
             }
             let expected: Value = serde_json::from_slice(&bytes)?;
-            let inspection = inspect(options, store, selector)?;
+            let inspection = inspect(options, store.clone(), selector)?;
             if inspection.report != expected {
                 return Err("stale or mismatched evidence; inspect again before deciding".into());
             }
@@ -196,6 +265,13 @@ pub fn run(options: &Options, store: Arc<SqliteStore>, command: &Command) -> Res
                 .as_str()
                 .unwrap_or_default();
             let result = match outcome {
+                _ if classification=="external"=>{
+                    let note=reason.as_deref().filter(|s| !s.trim().is_empty() && s.len()<=4096).ok_or("external outcomes require an independent verification in --reason")?;
+                    match outcome {
+                        Decision::Success=>Ok(json!({"operatorVerified":true,"reason":note})),
+                        Decision::Failure=>Err(format!("operator reconciliation: {note}")),
+                    }
+                }
                 Decision::Success if classification == "after" && reason.is_none() => {
                     let prepared = inspection.ticket.prepared.as_ref().ok_or("missing prepared diff")?;
                     Ok(json!({"path":prepared["path"],"bytes":prepared["newText"].as_str().ok_or("missing newText")?.len()}))
@@ -207,12 +283,18 @@ pub fn run(options: &Options, store: Arc<SqliteStore>, command: &Command) -> Res
                 }
                 _ => return Err("success requires after evidence; failure requires before evidence and --reason; uncertain outcomes remain unresolved".into()),
             };
-            inspection.runtime.reconcile_stored(
-                &inspection.key,
-                inspection.revision,
-                &inspection.ticket,
-                result,
-            )?;
+            if let Some(runtime) = inspection.runtime {
+                runtime.reconcile_stored(
+                    &inspection.key,
+                    inspection.revision,
+                    &inspection.ticket,
+                    result,
+                )?;
+            } else {
+                let mut snapshot = store.load(&inspection.key)?;
+                snapshot.resolve_effect(inspection.revision, &inspection.ticket, "acp", result)?;
+                store.commit_latest(&inspection.key, &snapshot)?;
+            }
             json!({"sessionId":selector.session.to_string(),"ticket":inspection.ticket.key,"status":"reconciled"})
         }
     };

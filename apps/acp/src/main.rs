@@ -3,22 +3,23 @@ mod turn;
 
 use clap::Parser;
 use omega::*;
+use omega_host::HostOptions;
 use omega_protocol::{ACP_PROTOCOL_VERSION, AcpErrorCode, InitializeResponse};
-use omega_rig::{Protocol, RigModel};
 use omega_sqlite::SqliteStore;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     io::{self, BufRead, Read, Write},
     path::{Path, PathBuf},
     sync::Arc,
-    time::Duration,
 };
 use tokio::sync::mpsc;
 use turn::Turn;
 use uuid::Uuid;
 
 #[derive(Parser)]
+#[command(version)]
 struct Options {
     /// Write redacted JSON Lines diagnostics to a new file.
     #[arg(long, global = true, value_name = "PATH")]
@@ -27,18 +28,17 @@ struct Options {
     endpoint: String,
     #[arg(long, default_value = "qwen3")]
     model: String,
-    /// Deadline for a complete model response, in seconds.
-    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
-    model_timeout: Option<u64>,
-    /// Deadline for each tool execution after approval, in seconds.
-    #[arg(long, value_parser = clap::value_parser!(u64).range(1..))]
-    tool_timeout: Option<u64>,
+    #[command(flatten)]
+    host: HostOptions,
     #[arg(long, default_value = "omega-acp.db")]
     db: PathBuf,
-    #[arg(long)]
+    #[arg(long, global = true)]
     workspace_root: Option<PathBuf>,
-    #[arg(long, requires = "workspace_root")]
+    #[arg(long, global = true, requires = "workspace_root")]
     allow_write: bool,
+    /// Reopen pre-1.5 coding sessions with their original tool schemas.
+    #[arg(long, global = true, requires = "workspace_root")]
+    legacy_catalog: bool,
     #[command(subcommand)]
     command: Option<recovery::Command>,
 }
@@ -76,6 +76,7 @@ struct Conversation {
     key: String,
     cwd: PathBuf,
     active: Option<Turn>,
+    vision: bool,
 }
 struct Agent {
     initialized: bool,
@@ -100,57 +101,110 @@ const RECONCILE: Failure = (
 
 fn unresolved_write(phase: &Phase) -> bool {
     matches!(phase, Phase::Executing(ticket) | Phase::Reconcile(ticket)
-        if matches!(ticket.call.name.as_str(), "create_file" | "replace_text"))
+        if !ticket.replay_safe)
 }
 
 fn phase_name(phase: &Phase) -> &'static str {
     phase.as_str()
 }
 
+/// Pin operator-owned manifests without starting any executable during recovery.
+fn host_version(options: &Options, workspace: bool) -> Result<String, Failure> {
+    let version = json!([
+        options.endpoint,
+        options.model,
+        "acp-v2",
+        workspace,
+        options.allow_write
+    ])
+    .to_string();
+    let base = options.host.version(version);
+    if options.host.mcp_config.is_none() && options.host.extensions.is_none() {
+        return Ok(base);
+    }
+    let mut digests = Vec::new();
+    for file in [
+        &options.host.mcp_config,
+        &options.host.extensions,
+        &options.host.checks_file,
+    ] {
+        let digest = if let Some(path) = file {
+            let mut raw = Vec::new();
+            std::fs::File::open(path)
+                .and_then(|f| f.take(1_048_577).read_to_end(&mut raw))
+                .map_err(|_| INVALID)?;
+            if raw.len() > 1_048_576 {
+                return Err(INVALID);
+            }
+            Some(hex::encode(Sha256::digest(&raw)))
+        } else {
+            None
+        };
+        digests.push(digest);
+    }
+    Ok(json!([
+        base,
+        digests,
+        options.legacy_catalog,
+        options.host.context_window,
+        options.host.history_window
+    ])
+    .to_string())
+}
+
+fn runtime_builder(
+    options: &Options,
+    store: Arc<SqliteStore>,
+    cwd: &Path,
+) -> Result<Builder, Failure> {
+    let model = options
+        .host
+        .model(&options.endpoint, &options.model, false)
+        .map_err(|_| INVALID)?;
+    let mut builder = Runtime::builder(model)
+        .store(store)
+        .version(host_version(options, options.workspace_root.is_some())?);
+    if options.workspace_root.is_some()
+        || options.host.mcp_config.is_some()
+        || options.host.extensions.is_some()
+    {
+        builder = builder.approval("acp", 300);
+    }
+    if options.legacy_catalog {
+        if options.host.checks_file.is_some() || options.host.trust_reads {
+            return Err(INVALID);
+        }
+        let mut files = CodingTools::new(RestrictedWorkspace::new(cwd).map_err(|_| INVALID)?);
+        if options.allow_write {
+            files = files.allow_write();
+        }
+        builder = files.register(builder);
+    }
+    options
+        .host
+        .configure_under(
+            builder,
+            options
+                .workspace_root
+                .as_ref()
+                .filter(|_| !options.legacy_catalog)
+                .map(|_| cwd),
+            options.workspace_root.as_deref(),
+            options.allow_write,
+        )
+        .map_err(|_| INVALID)
+}
+
+// Recovery must not execute trusted programs or contact remote endpoints.
 fn build_runtime(
     options: &Options,
     store: Arc<SqliteStore>,
     cwd: &Path,
 ) -> Result<Runtime, Failure> {
-    let token = if options.endpoint.starts_with("https://") {
-        std::env::var("OMEGA_API_KEY").unwrap_or_else(|_| "local".into())
-    } else {
-        "local".into()
-    };
-    let model = RigModel::new(Protocol::Chat, &options.endpoint, &options.model, &token);
-    let mut builder = Runtime::builder(model).store(store).version(
-        json!([
-            options.endpoint,
-            options.model,
-            "acp-v2",
-            options.workspace_root.is_some(),
-            options.allow_write
-        ])
-        .to_string(),
-    );
-    if let Some(seconds) = options.model_timeout {
-        builder = builder.model_timeout(Duration::from_secs(seconds));
-    }
-    if let Some(seconds) = options.tool_timeout {
-        builder = builder.tool_timeout(Duration::from_secs(seconds));
-    }
-    if options.workspace_root.is_some() {
-        let workspace = RestrictedWorkspace::new(cwd).map_err(|_| INVALID)?;
-        let mut tools = CodingTools::new(workspace);
-        if options.allow_write {
-            tools = tools.allow_write();
-        }
-        builder = tools
-            .register(builder)
-            .policy(|call: &Call| {
-                matches!(
-                    call.name.as_str(),
-                    "read_file" | "list_files" | "search_text" | "create_file" | "replace_text"
-                )
-            })
-            .approval("acp", 300);
-    }
-    builder.build().map_err(|_| STORAGE)
+    runtime_builder(options, store, cwd)?
+        .policy(|c: &Call| omega_coding::is_coding_tool(&c.name))
+        .build()
+        .map_err(|_| STORAGE)
 }
 
 impl Agent {
@@ -209,6 +263,11 @@ impl Agent {
             "unresolvedWrite": !terminal && unresolved_write(&record.phase),
             "command": record.command,
             "contextReport": record.context_report(),
+            "tokenReport":record.token_report(),
+            "usage":record.token_usage(),
+            "modelReports":record.model_reports(),
+            "waiting":record.wait_condition(),
+            "pendingInputs":record.queued_inputs().iter().filter(|q|!q.withdrawn && q.delivered_at.is_none()).count(),
         }))
     }
 
@@ -298,21 +357,25 @@ impl Agent {
         {
             return Err(RECONCILE);
         }
+        let builder = runtime_builder(&self.options, self.store.clone(), &cwd)?;
+        let runtime = self
+            .options
+            .host
+            .connect(builder, false)
+            .await
+            .map_err(|_| INVALID)?
+            .build()
+            .map_err(|_| STORAGE)?;
         if !load {
             history.revision = 1;
             self.store.commit(&key, &history).map_err(|_| STORAGE)?;
         }
-        let runtime = build_runtime(&self.options, self.store.clone(), &cwd)?;
+
         if load {
             if let Some(record) = history.runs.last_mut()
                 && !matches!(record.events.last(), Some(Event::Ended(_)))
             {
-                let Some(Event::Started(input)) = record.events.first() else {
-                    return Err(STORAGE);
-                };
-                let run = runtime
-                    .start(&key, input, &record.command)
-                    .map_err(|_| STORAGE)?;
+                let run = runtime.resume(&key, &record.command).map_err(|_| STORAGE)?;
                 run.try_cancel().map_err(|_| STORAGE)?;
                 run.wait().await.map_err(|_| STORAGE)?;
                 record.events = run.events().map_err(|_| STORAGE)?;
@@ -328,6 +391,7 @@ impl Agent {
                 key,
                 cwd,
                 active: None,
+                vision: self.options.host.vision().map_err(|_| INVALID)?,
             },
         );
         Ok(if load {
@@ -354,16 +418,100 @@ impl Agent {
                     "Unsupported protocol version",
                 ));
             }
-            self.initialized = true;
-            return Ok(Some(
+            let mut value =
                 serde_json::to_value(InitializeResponse::new("omega", env!("CARGO_PKG_VERSION")))
-                    .map_err(|_| STORAGE)?,
-            ));
+                    .map_err(|_| STORAGE)?;
+            if self.options.host.vision().map_err(|_| INVALID)? {
+                value["agentCapabilities"]["promptCapabilities"]["image"] = json!(true);
+            }
+            self.initialized = true;
+            return Ok(Some(value));
         }
         if !self.initialized {
             return Err((AcpErrorCode::InvalidRequest, "Initialize first"));
         }
         match method {
+            "session/steer" | "session/follow_up" | "session/withdraw" | "session/pause"
+            | "session/signal" | "session/compact" => {
+                let session = params["sessionId"].as_str().ok_or(INVALID)?;
+                let turn = self
+                    .sessions
+                    .get(session)
+                    .ok_or(INVALID)?
+                    .active
+                    .as_ref()
+                    .ok_or(INVALID)?;
+                let run = &turn.run;
+                let key = || params["key"].as_str().ok_or(INVALID);
+                let operation = match method {
+                    "session/steer" | "session/follow_up" => {
+                        let kind = if method == "session/steer" {
+                            InputKind::Steer
+                        } else {
+                            InputKind::FollowUp
+                        };
+                        run.enqueue_input(key()?, kind, params["text"].as_str().ok_or(INVALID)?)
+                    }
+                    "session/withdraw" => run.withdraw_input(key()?),
+                    "session/pause" => {
+                        run.pause_until(if let Some(unix) = params["until"].as_u64() {
+                            WaitCondition::Until(unix)
+                        } else {
+                            WaitCondition::Signal(key()?.into())
+                        })
+                    }
+                    "session/signal" => run.signal(key()?),
+                    _ => run.compact(),
+                };
+                operation.map_err(|e| if e == Error::Busy { BUSY } else { INVALID })?;
+                Ok(Some(
+                    json!({"pending":run.pending_inputs().map_err(|_|STORAGE)?.len()}),
+                ))
+            }
+            "model/list" => self
+                .options
+                .host
+                .model_list()
+                .map(Some)
+                .map_err(|_| INVALID),
+            "session/set_model" => {
+                let session = params["sessionId"].as_str().ok_or(INVALID)?;
+                let name = params["modelId"].as_str().ok_or(INVALID)?;
+                let c = self.sessions.get_mut(session).ok_or(INVALID)?;
+                if c.active.is_some() {
+                    return Err(BUSY);
+                }
+                let history = self.store.load(&c.key).map_err(|_| STORAGE)?;
+                if history
+                    .runs
+                    .last()
+                    .is_some_and(|r| !matches!(r.events.last(), Some(Event::Ended(_))))
+                {
+                    return Err(BUSY);
+                }
+                let mut host = self.options.host.clone();
+                host.select_model(name).map_err(|_| INVALID)?;
+                let vision = host.vision().map_err(|_| INVALID)?;
+                if !vision
+                    && history
+                        .runs
+                        .iter()
+                        .any(|r| r.input_blocks().iter().any(InputBlock::is_image))
+                {
+                    return Err(INVALID);
+                }
+                let original = std::mem::replace(&mut self.options.host, host);
+                let builder = runtime_builder(&self.options, self.store.clone(), &c.cwd);
+                let host = std::mem::replace(&mut self.options.host, original);
+                c.runtime = host
+                    .connect(builder?, false)
+                    .await
+                    .map_err(|_| INVALID)?
+                    .build()
+                    .map_err(|_| STORAGE)?;
+                c.vision = vision;
+                Ok(Some(json!({"modelId":name})))
+            }
             "session/status" => self.status(params).map(Some),
             "session/events" => self.events(params).map(Some),
             "session/subtasks" => self.subtasks(params).map(Some),
@@ -378,7 +526,20 @@ impl Agent {
                 }
                 let blocks = params["prompt"].as_array().ok_or(INVALID)?;
                 let mut parts = Vec::new();
+                let mut has_text = false;
+                let mut has_image = false;
                 for block in blocks {
+                    if block["type"] == "image" && conversation.vision {
+                        parts.push(
+                            InputBlock::image(
+                                block["mimeType"].as_str().ok_or(INVALID)?,
+                                block["data"].as_str().ok_or(INVALID)?,
+                            )
+                            .map_err(|_| INVALID)?,
+                        );
+                        has_image = true;
+                        continue;
+                    }
                     let text = match block["type"].as_str() {
                         Some("text") => block["text"].as_str(),
                         Some("resource") => block["resource"]["text"].as_str(),
@@ -386,16 +547,40 @@ impl Agent {
                         _ => None,
                     }
                     .ok_or(INVALID)?;
-                    parts.push(text);
+                    let separated = if has_text {
+                        format!("\n{text}")
+                    } else {
+                        text.into()
+                    };
+                    has_text = true;
+                    parts.push(InputBlock::Text(separated));
                 }
-                let input = parts.join("\n");
-                if input.trim().is_empty() {
-                    return Err(INVALID);
-                }
-                let run = conversation
-                    .runtime
-                    .start(&conversation.key, &input, &Uuid::new_v4().to_string())
-                    .map_err(|error| if error == Error::Busy { BUSY } else { STORAGE })?;
+                let key = conversation.key.clone();
+                let runtime = conversation.runtime.clone();
+                let run = tokio::task::spawn_blocking(move || {
+                    let id = Uuid::new_v4().to_string();
+                    if has_image {
+                        return runtime.start_content(&key, parts, &id);
+                    }
+                    let input: String = parts
+                        .into_iter()
+                        .filter_map(|part| match part {
+                            InputBlock::Text(t) => Some(t),
+                            _ => None,
+                        })
+                        .collect();
+                    if input.trim().is_empty() {
+                        return Err(Error::Configuration);
+                    }
+                    runtime.start(&key, &input, &id)
+                })
+                .await
+                .map_err(|_| STORAGE)?
+                .map_err(|error| match error {
+                    Error::Busy => BUSY,
+                    Error::Configuration => INVALID,
+                    _ => STORAGE,
+                })?;
                 conversation.active = Some(Turn::new(
                     run,
                     id.clone(),

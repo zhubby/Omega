@@ -573,3 +573,233 @@ async fn symlink_substitution_after_preparation_cannot_modify_its_target() {
     assert_eq!(std::fs::read_to_string(secret).unwrap(), "private");
     assert!(std::fs::symlink_metadata(path).unwrap().is_symlink());
 }
+
+fn extended(dir: &tempfile::TempDir) -> CodingTools {
+    CodingTools::new(RestrictedWorkspace::new(dir.path()).unwrap()).extended()
+}
+
+async fn approved(tools: CodingTools, action: Call) -> Value {
+    let rt = runtime(tools, action, Arc::default());
+    let run = rt.start("s", "q", "cmd").unwrap();
+    let ticket = waiting(&run).await;
+    run.resolve(&ticket.key, "owner", true).unwrap();
+    run.wait().await.unwrap();
+    output(&run).unwrap()
+}
+
+#[tokio::test]
+async fn line_pages_and_search_reach_beyond_the_whole_file_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut input = "一行\n".repeat(12_000);
+    input.push_str("needle\r\nend");
+    std::fs::write(dir.path().join("large"), &input).unwrap();
+    let page = approved(
+        extended(&dir),
+        call(
+            "read_lines",
+            json!({"path":"large","start":12001,"limit":1}),
+        ),
+    )
+    .await;
+    assert_eq!(page["text"], "needle\r\n");
+    assert_eq!(page["next_start"], 12002);
+    assert_eq!(page["truncated"], true);
+    let last = approved(
+        extended(&dir),
+        call(
+            "read_lines",
+            json!({"path":"large","start":page["next_start"]}),
+        ),
+    )
+    .await;
+    assert_eq!(last["text"], "end");
+    assert_eq!(last["truncated"], false);
+    assert!(last["next_start"].is_null());
+    let search = approved(
+        extended(&dir),
+        call(
+            "search_text",
+            json!({"path":"large","query":"needle","context":1}),
+        ),
+    )
+    .await;
+    assert_eq!(search["matches"][0]["line"], 12001);
+    assert_eq!(search["matches"][0]["before"], json!(["一行"]));
+    assert_eq!(search["matches"][0]["after"], json!(["end"]));
+}
+
+#[tokio::test]
+async fn line_pages_preserve_long_escaped_lines_without_splitting_unicode() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = "中\t\"".repeat(24_000);
+    std::fs::write(dir.path().join("huge"), &input).unwrap();
+    let mut cursor = json!({"path":"huge","start":1});
+    let mut result = String::new();
+    loop {
+        let page = approved(extended(&dir), call("read_lines", cursor)).await;
+        assert!(page.to_string().len() <= 65_536);
+        let slice = page["text"].as_str().unwrap();
+        assert!(!slice.is_empty());
+        result.push_str(slice);
+        if page["truncated"] == false {
+            break;
+        }
+        cursor = json!({"path":"huge","start":page["next_start"],"offset":page["next_offset"]});
+    }
+    assert_eq!(result, input);
+}
+
+#[tokio::test]
+async fn multi_edit_is_simultaneous_and_uses_one_prepared_diff() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("file");
+    let action = call(
+        "edit_file",
+        json!({
+            "path":"file","edits":[
+                {"old_text":"two","new_text":"one"},
+                {"old_text":"one","new_text":"two"}
+            ]
+        }),
+    );
+    for scenario in ["allow", "reject", "conflict"] {
+        std::fs::write(&file, "one and two").unwrap();
+        let rt = runtime(extended(&dir).allow_write(), action.clone(), Arc::default());
+        let run = rt.start("s", "q", "cmd").unwrap();
+        let ticket = waiting(&run).await;
+        assert!(!ticket.replay_safe);
+        assert_eq!(
+            ticket.prepared,
+            Some(json!({"path":"file","oldText":"one and two","newText":"two and one"}))
+        );
+        if scenario == "conflict" {
+            std::fs::write(&file, "edited elsewhere").unwrap();
+        }
+        run.resolve(&ticket.key, "owner", scenario != "reject")
+            .unwrap();
+        run.wait().await.unwrap();
+        assert_eq!(output(&run).is_ok(), scenario == "allow");
+        let expected = match scenario {
+            "allow" => "two and one",
+            "reject" => "one and two",
+            _ => "edited elsewhere",
+        };
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), expected);
+    }
+}
+
+#[tokio::test]
+async fn ambiguous_or_overlapping_edits_fail_before_approval() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("file");
+    std::fs::write(&path, "aaabc").unwrap();
+    for (first, second) in [("aa", "bc"), ("ab", "bc"), ("bc", "bc"), ("ab", "missing")] {
+        let action = call(
+            "edit_file",
+            json!({"path":"file","edits":[
+                {"old_text":first,"new_text":"X"},{"old_text":second,"new_text":"Y"}
+            ]}),
+        );
+        let rt = runtime(extended(&dir).allow_write(), action, Arc::default());
+        let run = rt.start("s", "q", "cmd").unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(2), run.wait())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(output(&run).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "aaabc");
+    }
+}
+
+#[tokio::test]
+async fn pages_reject_invalid_offsets_binary_and_oversize_files() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("valid"), "你好\n").unwrap();
+    std::fs::write(dir.path().join("binary"), b"bad\0").unwrap();
+    std::fs::File::create(dir.path().join("oversized"))
+        .unwrap()
+        .set_len(4_194_305)
+        .unwrap();
+    for (path, start, offset, message) in [
+        ("valid", 1, 1, "UTF-8 byte boundary"),
+        ("valid", 1, 7, "UTF-8 byte boundary"),
+        ("valid", 2, 0, "last line"),
+        ("binary", 1, 0, "binary"),
+        ("oversized", 1, 0, "read limit"),
+    ] {
+        let rt = runtime(
+            extended(&dir),
+            call(
+                "read_lines",
+                json!({"path":path,"start":start,"offset":offset}),
+            ),
+            Arc::default(),
+        );
+        let run = rt.start("s", "inspect", "id").unwrap();
+        let t = waiting(&run).await;
+        run.resolve(&t.key, "owner", true).unwrap();
+        assert!(matches!(run.wait().await.unwrap(), Outcome::Completed(_)));
+        assert!(output(&run).unwrap_err().contains(message));
+    }
+}
+
+#[tokio::test]
+async fn independent_file_scans_run_concurrently_on_a_single_runtime_worker() {
+    use std::sync::{Condvar, Mutex};
+    use std::time::Duration;
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("entry"), "needle").unwrap();
+    let rendezvous = Arc::new((Mutex::new(0), Condvar::new()));
+    let tools = extended(&dir).with_discovery_filter(move || {
+        let rendezvous = rendezvous.clone();
+        move |_, _, _| {
+            let (lock, signal) = &*rendezvous;
+            let mut count = lock.lock().unwrap();
+            *count += 1;
+            signal.notify_all();
+            let (_guard, deadline) = signal
+                .wait_timeout_while(count, Duration::from_secs(3), |count| *count < 2)
+                .unwrap();
+            if deadline.timed_out() {
+                return Err("second scan was blocked".into());
+            }
+            Ok(true)
+        }
+    });
+    let mut search = call("search_text", json!({"query":"needle"}));
+    search.id = "tool-2".into();
+    let model = ScriptedModel::new([
+        vec![
+            Frame::Call(call("list_files", json!({}))),
+            Frame::Call(search),
+            Frame::Done,
+        ],
+        vec![Frame::Text("done".into()), Frame::Done],
+    ]);
+    let run = tools
+        .register(
+            Runtime::builder(model)
+                .policy(|_: &Call| true)
+                .parallel_reads(2),
+        )
+        .build()
+        .unwrap()
+        .start("s", "inspect", "id")
+        .unwrap();
+    assert!(matches!(run.wait().await.unwrap(), Outcome::Completed(_)));
+    let outputs = run
+        .events()
+        .unwrap()
+        .into_iter()
+        .filter_map(|event| {
+            if let Event::ToolResult { output, .. } = event {
+                Some(output.unwrap())
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(outputs[0]["files"], json!(["entry"]));
+    assert_eq!(outputs[1]["matches"][0]["path"], "entry");
+}

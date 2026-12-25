@@ -17,9 +17,11 @@ fn text(session: &str, kind: &str, content: &str) {
 
 fn kind(name: &str) -> &'static str {
     match name {
-        "create_file" | "replace_text" => "edit",
+        "create_file" | "replace_text" | "edit_file" => "edit",
+        "run_check" => "execute",
+        "read_file" | "read_lines" => "read",
         "list_files" | "search_text" => "search",
-        _ => "read",
+        _ => "other",
     }
 }
 
@@ -79,7 +81,14 @@ impl Transcript {
 
 pub fn replay(session: &str, record: &Record) {
     let mut transcript = Transcript::default();
-    for event in &record.events {
+    for (index, event) in record.events.iter().enumerate() {
+        for input in record
+            .queued_inputs()
+            .iter()
+            .filter(|i| i.delivered_at == Some(index))
+        {
+            text(session, "user_message_chunk", &input.text);
+        }
         transcript.event(session, event);
     }
 }
@@ -176,6 +185,8 @@ impl Turn {
                 "{} {} with the displayed diff",
                 call.name, call.args["path"]
             ),
+            "execute" => format!("Run approved workspace check {}", call.args["name"]),
+            "other" => format!("Call {} and share its output with the model", call.name),
             "search" => format!("{} and send results to the model", call.name),
             _ => format!(
                 "Read {} and send its contents to the model",
@@ -230,6 +241,14 @@ impl Turn {
         if let Ok(events) = self.run.preview_stream().read_after(self.previews) {
             for event in events {
                 self.previews += 1;
+                if let RuntimeEvent::ToolOutputDelta { call_id, text } = &event
+                    && let Some(id) = self.transcript.tools.get(call_id)
+                {
+                    update(
+                        session,
+                        json!({"sessionUpdate":"tool_call_update","toolCallId":id,"status":"in_progress","content":[{"type":"content","content":{"type":"text","text":text}}]}),
+                    );
+                }
                 if let RuntimeEvent::ModelTextDelta { text } = event {
                     self.transcript.emit(session, self.preview_bytes, &text);
                     self.preview_bytes += text.len();

@@ -1,0 +1,49 @@
+{
+  "candidate": "1.97.1",
+  "environment": {
+    "cargo_net_offline": true,
+    "fresh_target": "target/v14/msrv-current-build",
+    "isolated_toolchain": "target/v14/r3-toolchain/compiler",
+    "machine": "x86_64",
+    "system": "Linux"
+  },
+  "format": "omega-msrv-candidate-v1",
+  "host": "x86_64-unknown-linux-gnu",
+  "policy_status": "candidate_pending_policy_approval",
+  "publication_ready": false,
+  "scope": "Current uncommitted Linux x86_64 worktree snapshot. Candidate evidence only. Formal policy approval remains pending.",
+  "source_identity": "bfd738a5cfbf01ed15a30361ca514a092f0d5bdbfd6e994304c9ff84476e6d4a:4c32bf1578e5ef3119a396528899a04b88f306c058e7f6f337d156f911adcb7e",
+  "source_manifest": {
+    "cargo_lock_sha256": "4c32bf1578e5ef3119a396528899a04b88f306c058e7f6f337d156f911adcb7e",
+    "files": 223,
+    "identity": "6573e10da1de0acc2841cf8e7af85724f1e78955acd5bbb5b96e4a861c74f443"
+  },
+  "stages": {
+    "workspace-check": {
+      "command": "cargo check --offline --locked --workspace --all-targets",
+      "exit_code": 0,
+      "log": "target/v14/msrv-current-logs/workspace-check.log",
+      "log_sha256": "14e25e2dfd4f248be46a411a8e1dc5faea960be1c97214b219727928d0ac6d7f",
+      "status": "passed"
+    },
+    "workspace-test": {
+      "command": "cargo test --offline --locked --workspace",
+      "exit_code": 0,
+      "log": "target/v14/msrv-current-logs/workspace-test.log",
+      "log_sha256": "91f2c2532d59bbfdb800646b4a991547a54b8e1371a662364dbeecfe92b19647",
+      "status": "passed",
+      "tests": {
+        "failed": 0,
+        "ignored": 2,
+        "passed": 238
+      }
+    }
+  },
+  "status": "passed",
+  "target": "linux-x86_64",
+  "tools": {
+    "cargo": "cargo 1.97.1 (c980f4866 2026-06-30)",
+    "python": "Python 3.13.16",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)"
+  }
+}

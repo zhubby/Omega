@@ -1,3 +1,45 @@
+# Omega 1.14.0 RC 验收与本地交付演练
+
+## 当前范围
+
+当前工作区版本是 `1.14.0`。RC 演练构建并检查四个产品程序 `omega`、`omega-acp`、`omega-tui` 和 `omega-evals`，另构建独立的 `examples/rc_host` SDK 验收程序。演练只生成本地证据，不创建 tag、不上传 registry、不发布二进制，也不改变版本号。
+
+```sh
+sh scripts/rc-check.sh
+sh scripts/rc-check.sh --output /tmp/omega-1.14-rc --timeout 1800
+```
+
+`--output` 必须是不存在的新目录。入口可从任意工作目录通过绝对路径调用。每个命令阶段默认超时 1800 秒，超时返回 124，中断返回 130。脚本使用独立进程组、全新构建目录和 `cargo --offline --locked`。RC 演练使用本地脚本和 loopback 夹具，不访问真实模型服务。
+
+需要 POSIX、Cargo/Rust/rustfmt/Clippy、Python 3.11 或更新版本、已缓存的依赖和本机构建工具。Python 的实际版本写入报告，不能据此宣称 MSRV。
+
+## 阶段、产物和计数
+
+当前 `scripts/rc_check.py` 定义 17 个阶段。它们依次为 `preflight`、`cargo_version`、`rustc_version`、`python_version`、`source`、`gate`、`build`、`artifacts`、`sdk_format`、`sdk_build`、`sdk_artifact`、`sdk_first`、`sdk_replay`、`cli`、`acp`、`tui` 和 `evals`。
+
+- `source` 导出 `scripts/rc-source-files.txt` 的逐文件快照和 SHA-256。清单必须包含新增 Rust、Python、测试夹具和说明文档，不能含 `target`、数据库、符号链接或清单外文件。
+- `gate` 在独立源码中执行格式、Clippy、工作区测试和脚本回归。失败阶段停止后续阶段，后续状态保持 `unverified`。
+- `build` 和 `artifacts` 只接受本轮全新 target 产出的四个可执行文件。产物目录应包含 `omega`、`omega-acp`、`omega-tui`、`omega-evals`。
+- `sdk_format`、`sdk_build`、`sdk_artifact` 检查独立 SDK workspace。`sdk_first` 与 `sdk_replay` 通过两个进程验证首次请求和 SQLite 重开，要求模型请求为 2/0，工具总调用保持 1。
+- `cli` 和 `acp` 将 `OMEGA_TEST_CLI_BIN`、`OMEGA_TEST_ACP_BIN` 指向本轮产物，分别覆盖 JSON、审批、拒绝、技能、外部核对、重连和无重复工具调用。
+- `tui` 启动 `omega-tui --help`，并保留全屏终端与管道模式的定向测试。`evals` 启动 `omega-evals --trials 1`，确认发布产物可运行。
+
+报告格式为 `omega-rc-report-v1`。`status: passed` 只表示本机 RC 演练通过。`publication_ready` 固定为 `false`。真实模型和 ACP 编辑器见[独立验收记录](live-acceptance.md)，MSRV、许可证、公开渠道和正式版本状态见[发布清单](release-approval-checklist.md)。
+
+## 源码快照和安全边界
+
+`scripts/rc-source-files.txt` 是人工审阅的逐文件清单，不是 Git commit 身份，也不是凭证扫描器。脚本拒绝缺失、重复、越界、隐藏目录、符号链接、数据库和非允许文件类型。构建脚本和测试程序拥有普通操作系统权限，未提供网络或进程沙箱。MCP、扩展、检查程序、工作区代码和数据库应放在操作者控制的路径，使用专用低权限账户或外部沙箱。
+
+报告和日志保留在输出目录。中断、SIGKILL 或断电可能无法写出最终报告。源码身份来自导出内容，不能替代签名、干净 checkout 或可重现构建证明。
+
+## 当前证据状态
+
+2026-12-24 在 Linux x86_64 上使用 Rust/Cargo 1.100.1 和 Python 3.13.16 完成 1.14.0 演练，17/17 阶段通过。本机报告为 `target/v14/acceptance/rc/report.json`。导出的 213 个文件对应源码身份 `aba2c73b45af68fa988978a8916f87788db647e54f36819b98059c4d3090186c`。同一快照用于[分发验收](distribution-acceptance.md)和[真实模型与客户端验收](live-acceptance.md)。后补的验收说明和脱敏证据在快照之外。
+
+## 历史记录
+
+以下保留 M20 的原始验收说明和历史记录，适用于当时的 `0.1.0` 工作区。它们不改变 1.14.0 的四产品范围、17 阶段定义或当前发布状态。
+
 # M20 RC 宿主验收与本地交付演练
 
 ## 运行

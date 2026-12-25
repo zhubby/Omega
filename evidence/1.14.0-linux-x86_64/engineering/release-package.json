@@ -1,0 +1,132 @@
+{
+  "accepted_archives": {
+    "binaries": {
+      "bytes": 43316354,
+      "name": "omega-1.14.0-linux-x86_64.tar.gz",
+      "sha256": "895468654c805dc2706f7c0926a8dc134a569de58c68a42401424780d0c1efa4"
+    },
+    "source": {
+      "bytes": 576224,
+      "name": "omega-1.14.0-source.tar.gz",
+      "sha256": "ddb637f448211142b60028976bd55e9ae1ea76fdaaa8c4b5a45146eefbadc218"
+    }
+  },
+  "accepted_source_identity": "6a68f7410e574f91e917f081ad8e9bfc66b106eb140a092efa893c1a2dc4266f",
+  "changed_files": [
+    "CHANGELOG.md",
+    "README.md",
+    "THIRD-PARTY-NOTICES.txt",
+    "docs/distribution-acceptance.md",
+    "docs/guide/pi-gap-plan.md",
+    "docs/guide/roadmap-1.14.md",
+    "docs/live-acceptance.md",
+    "docs/rc-acceptance.md",
+    "docs/release-approval-checklist.md",
+    "docs/release-readiness.md",
+    "docs/runtime-design.md",
+    "scripts/approval_check.py",
+    "scripts/channel_check.py",
+    "scripts/rc-source-files.txt",
+    "scripts/release-policy.json",
+    "scripts/release_package.py",
+    "scripts/tests/test_dist_check.py",
+    "scripts/tests/test_release_package.py",
+    "scripts/tests/test_release_preparation.py"
+  ],
+  "dist": {
+    "finished_at": "2026-12-25T02:35:51.752245+00:00",
+    "stages": {
+      "acp": "passed",
+      "baseline": "passed",
+      "cargo_version": "passed",
+      "cli": "passed",
+      "evals": "passed",
+      "gate": "passed",
+      "input": "passed",
+      "packages": "passed",
+      "policy": "passed",
+      "preflight": "passed",
+      "python_version": "passed",
+      "rustc_version": "passed",
+      "sdk_artifact": "passed",
+      "sdk_build": "passed",
+      "sdk_first": "passed",
+      "sdk_format": "passed",
+      "sdk_replay": "passed",
+      "tui": "passed",
+      "unpack": "passed"
+    },
+    "status": "passed"
+  },
+  "dist_report": {
+    "bytes": 63217,
+    "sha256": "b812f4810fbcef55bacc30fc673efa2821609c3e3c702e4c0d06bd94de614c5e"
+  },
+  "environment": {
+    "label": "linux-x86_64",
+    "machine": "x86_64",
+    "system": "Linux"
+  },
+  "finished_at": "2026-12-25T02:57:41.897592+00:00",
+  "format": "omega-release-package-v1",
+  "packages": [
+    {
+      "bytes": 43354049,
+      "name": "omega-1.14.0-linux-x86_64.tar.gz",
+      "sha256": "a6b62c2acaf1edffa0c3e7f0b8b49f8c87ddfef6105aa7782359d174c083721c"
+    },
+    {
+      "bytes": 613667,
+      "name": "omega-1.14.0-source.tar.gz",
+      "sha256": "4f5f8e996f2d28518808261ff30e8eb8ab1802db76694e016280b7f07b3d1805"
+    }
+  ],
+  "programs": {
+    "omega": {
+      "bytes": 37410344,
+      "sha256": "bb1b18b7095a3527732ca62699a37a6448a120fefbb6c69d69232b7f093d1ba1"
+    },
+    "omega-acp": {
+      "bytes": 37602848,
+      "sha256": "0d8e2194f71645690fbd0d616dc1a4d278ca4c98ca3abf8d2340bc3b612ac6dc"
+    },
+    "omega-evals": {
+      "bytes": 22927024,
+      "sha256": "e2356fe3d1d4284aa64b81935b68e6f50cb353b813190e5945d6513ae06dd9d7"
+    },
+    "omega-tui": {
+      "bytes": 37216336,
+      "sha256": "1d83e34afcdad533c29ad8eb829e8314906995add302505f9c08e728f2e8afa1"
+    }
+  },
+  "rc": {
+    "finished_at": "2026-12-25T02:24:08.556394+00:00",
+    "stages": {
+      "acp": "passed",
+      "artifacts": "passed",
+      "build": "passed",
+      "cargo_version": "passed",
+      "cli": "passed",
+      "evals": "passed",
+      "gate": "passed",
+      "preflight": "passed",
+      "python_version": "passed",
+      "rustc_version": "passed",
+      "sdk_artifact": "passed",
+      "sdk_build": "passed",
+      "sdk_first": "passed",
+      "sdk_format": "passed",
+      "sdk_replay": "passed",
+      "source": "passed",
+      "tui": "passed"
+    },
+    "status": "passed"
+  },
+  "rc_report": {
+    "bytes": 9523,
+    "sha256": "b3405f9c2a7a0519f1f74656f47d912b1deadab25546ddb087d83698c340583e"
+  },
+  "source_identity": "de9d3612588a39ce93d03bb9909bbe68951f7be97607692db44de8648d25509c",
+  "status": "passed",
+  "version": "1.14.0"
+}

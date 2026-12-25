@@ -76,7 +76,7 @@ fn script() -> ScriptedModel {
 #[tokio::test]
 async fn catalog_and_transport() {
     assert!(connect("duplicate").await.is_err());
-    for mode in ["ok", "change", "disconnect"] {
+    for mode in ["ok", "metadata-only", "change", "disconnect"] {
         let client = connect(mode).await.unwrap();
         let runtime = client
             .register(Runtime::builder(script()))
@@ -108,6 +108,7 @@ async fn catalog_and_transport() {
         };
         match mode {
             "ok" => assert_eq!(output.as_ref().unwrap()[0]["text"], "shipped"),
+            "metadata-only" => assert_eq!(output.as_ref().unwrap(), &json!([])),
             "change" => assert!(output.as_ref().unwrap_err().contains("changed")),
             _ => assert!(output.is_err()),
         }

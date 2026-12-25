@@ -1,8 +1,8 @@
 use clap::{Args, Parser, Subcommand};
 use omega::*;
+use omega_host::HostOptions;
 use omega_mcp::Mcp;
 use omega_protocol::CliExitCode;
-use omega_rig::{Protocol, RigModel};
 use omega_sqlite::SqliteStore;
 use std::{num::NonZeroUsize, path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
 
@@ -38,6 +38,8 @@ struct Options {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Print sanitized model profiles and current login availability.
+    Models,
     /// Read stored sessions offline or explicitly resume a saved command.
     Sessions {
         #[command(subcommand)]
@@ -71,29 +73,58 @@ enum Sessions {
     Verify,
     /// Print the complete session snapshot as JSON. May contain sensitive data.
     Export,
+    /// Branch completed conversation through --id, excluding all approvals.
+    Fork {
+        #[arg(long)]
+        to: String,
+        #[arg(long)]
+        summary: Option<String>,
+    },
+    /// List branch names and parents, optionally filtering names and operator summaries.
+    Tree { query: Option<String> },
+    /// Make a new session from the most recent successful tip.
+    Clone {
+        #[arg(long)]
+        to: String,
+        #[arg(long)]
+        summary: Option<String>,
+    },
+    /// Inspect usage, model attempts and queue counts without prompt text.
+    Metrics,
     /// Resume an existing command using its saved input and original settings.
     Resume,
 }
 
 #[derive(Args)]
 struct RunOptions {
-    #[arg(global = true, long, default_value = ".omega/skills")]
-    skills_dir: PathBuf,
-    #[arg(global = true, long, value_name = "NAME")]
-    skill: Vec<String>,
-    /// Deadline for a complete model response, in seconds.
-    #[arg(global = true, long, value_parser = clap::value_parser!(u64).range(1..))]
-    model_timeout: Option<u64>,
-    /// Deadline for each tool execution after approval, in seconds.
-    #[arg(global = true, long, value_parser = clap::value_parser!(u64).range(1..))]
-    tool_timeout: Option<u64>,
+    #[command(flatten)]
+    host: HostOptions,
+    /// Attach a workspace image to a new command.
+    #[arg(long, global = true, requires = "workspace_root")]
+    image: Vec<PathBuf>,
+    #[arg(skip)]
+    resuming: bool,
+    #[arg(long, global = true)]
+    workspace_root: Option<PathBuf>,
+    #[arg(long, global = true, requires = "workspace_root")]
+    allow_write: bool,
+    #[arg(long, global = true, requires = "context_window")]
+    compact: bool,
+    #[arg(long, global = true)]
+    steer: Option<String>,
+    #[arg(long, global = true)]
+    follow_up: Option<String>,
+    #[arg(long, global = true)]
+    signal: Option<String>,
+    #[arg(long, global = true, conflicts_with = "signal")]
+    wait_for: Option<String>,
     #[arg(global = true, long, default_value = "http://127.0.0.1:18991")]
     endpoint: String,
     #[arg(global = true, long, default_value = "qwen3")]
     model: String,
-    #[arg(global = true, long)]
+    #[arg(global = true, long, conflicts_with = "protocol")]
     messages: bool,
-    #[arg(global = true, long)]
+    #[arg(global = true, long, conflicts_with = "mcp_config")]
     mcp: Option<String>,
     #[arg(global = true, long, requires = "mcp", allow_hyphen_values = true)]
     arg: Vec<String>,
@@ -151,13 +182,49 @@ async fn sessions(
     id: Option<&str>,
     run: RunOptions,
 ) -> CliResult<ExitCode> {
-    if id.is_some() && !matches!(command, Sessions::Replay { .. } | Sessions::Resume) {
-        return Err("--id applies only to sessions replay and resume".into());
+    if id.is_some()
+        && !matches!(
+            command,
+            Sessions::Replay { .. } | Sessions::Resume | Sessions::Fork { .. } | Sessions::Metrics
+        )
+    {
+        return Err("--id applies only to sessions replay, resume, fork and metrics".into());
     }
     if !matches!(command, Sessions::Resume)
         && (run.approve.is_some() || run.reject.is_some() || run.reconcile.is_some())
     {
         return Err("use sessions resume to apply a decision".into());
+    }
+    if let Sessions::Tree { query } = command {
+        println!(
+            "{}",
+            serde_json::to_string(&store.branches(query.as_deref().unwrap_or_default())?)?
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let Sessions::Clone { to, summary } = command {
+        store.clone_session(session, &to, summary.as_deref())?;
+        println!("{}", serde_json::json!({"session":to,"parent":session}));
+        return Ok(ExitCode::SUCCESS);
+    }
+    if let Sessions::Fork { to, summary } = command {
+        store.fork_with_summary(
+            session,
+            id.ok_or("fork requires --id")?,
+            &to,
+            summary.as_deref(),
+        )?;
+        println!("{}", serde_json::json!({"session":to,"through":id}));
+        return Ok(ExitCode::SUCCESS);
+    }
+    if matches!(command, Sessions::Metrics) {
+        let page = store.command(session, id)?;
+        let record = page.runs.first().ok_or("command not found")?;
+        println!(
+            "{}",
+            serde_json::json!({"usage":record.token_usage(),"attempts":record.model_reports(),"tokens":record.token_report(),"pending":record.queued_inputs().iter().filter(|i|!i.withdrawn && i.delivered_at.is_none()).count(),"waiting":record.wait_condition()})
+        );
+        return Ok(ExitCode::SUCCESS);
     }
     if matches!(command, Sessions::List) {
         println!("{}", serde_json::to_string(&store.session_keys()?)?);
@@ -260,7 +327,14 @@ async fn sessions(
     }
     saved.recovery_state()?;
     match command {
-        Sessions::List | Sessions::Inspect { .. } | Sessions::Replay { .. } | Sessions::Verify => {
+        Sessions::Metrics
+        | Sessions::Tree { .. }
+        | Sessions::Clone { .. }
+        | Sessions::Fork { .. }
+        | Sessions::List
+        | Sessions::Inspect { .. }
+        | Sessions::Replay { .. }
+        | Sessions::Verify => {
             unreachable!()
         }
         Sessions::Export => println!("{}", serde_json::to_string(&saved)?),
@@ -269,6 +343,8 @@ async fn sessions(
             let Some(Event::Started(prompt)) = record.events.first() else {
                 return Err(Error::Storage.into());
             };
+            let mut run = run;
+            run.resuming = true;
             return execute(store, session, prompt, &record.command, run, Some(record)).await;
         }
     }
@@ -279,17 +355,26 @@ async fn sessions(
 async fn main() -> CliResult<ExitCode> {
     let mut options = Options::parse();
     match options.command {
+        Some(Command::Models) => {
+            println!("{}", options.run.host.model_list()?);
+            return Ok(ExitCode::SUCCESS);
+        }
         Some(Command::Sessions {
             action: Some(action),
         }) => {
             if options.prompt.is_some() || options.list_skills {
                 return Err("session commands do not accept a prompt or --list-skills".into());
             }
-            let store = Arc::new(if matches!(action, Sessions::Resume) {
-                SqliteStore::open_existing(&options.db)?
-            } else {
-                SqliteStore::open_read_only(&options.db)?
-            });
+            let store = Arc::new(
+                if matches!(
+                    action,
+                    Sessions::Resume | Sessions::Fork { .. } | Sessions::Clone { .. }
+                ) {
+                    SqliteStore::open_existing(&options.db)?
+                } else {
+                    SqliteStore::open_read_only(&options.db)?
+                },
+            );
             if let Some(path) = &options.trace_file {
                 omega_protocol::init_trace_file(path)?;
             }
@@ -313,8 +398,21 @@ async fn main() -> CliResult<ExitCode> {
         }
         None => {}
     }
+    if options.list_skills && options.run.host.trust_project {
+        let root = options
+            .run
+            .workspace_root
+            .as_deref()
+            .ok_or("missing project root")?;
+        let info = omega_host::Project::discover(
+            root,
+            options.run.host.project_dir.as_deref().unwrap_or(root),
+        )?;
+        println!("{}", info.sources());
+        return Ok(ExitCode::SUCCESS);
+    }
     if options.list_skills {
-        let catalog = SkillCatalog::discover(&options.run.skills_dir)?;
+        let catalog = SkillCatalog::discover(&options.run.host.skills_dir)?;
         if options.json {
             let metadata = catalog.list().collect::<Vec<_>>();
             println!("{}", serde_json::to_string(&metadata)?);
@@ -345,7 +443,30 @@ async fn execute(
     options: RunOptions,
     saved: Option<&Record>,
 ) -> CliResult<ExitCode> {
+    let mut blocks = vec![InputBlock::Text(prompt.into())];
+    if !options.image.is_empty() {
+        if options.resuming || !options.host.vision()? || options.demo || options.image.len() > 8 {
+            return Err(
+                "image requires a new vision-capable command with up to eight attachments".into(),
+            );
+        }
+        for path in &options.image {
+            blocks.push(omega_host::image_file(
+                options
+                    .workspace_root
+                    .as_deref()
+                    .ok_or("missing workspace")?,
+                path,
+            )?);
+        }
+    }
     if let Some(record) = saved {
+        if !options.resuming
+            && (!record.input_blocks().is_empty() || !options.image.is_empty())
+            && record.input_blocks() != blocks
+        {
+            return Err(Error::CommandConflict.into());
+        }
         if !matches!(record.events.first(), Some(Event::Started(input)) if input == prompt) {
             return Err(Error::CommandConflict.into());
         }
@@ -353,11 +474,6 @@ async fn execute(
             return replay(record, 0, usize::MAX);
         }
     }
-    let protocol = if options.messages {
-        Protocol::Messages
-    } else {
-        Protocol::Chat
-    };
     let mut builder = if options.demo {
         let call = Call {
             id: "order-1".into(),
@@ -371,34 +487,22 @@ async fn execute(
         script.push(vec![Frame::Text("demo complete".into()), Frame::Done]);
         Runtime::builder(ScriptedModel::new(script))
     } else {
-        let key = if options.endpoint.starts_with("https://") {
-            std::env::var("OMEGA_API_KEY").unwrap_or_else(|_| "local".into())
-        } else {
-            "local".into()
-        };
-        Runtime::builder(RigModel::new(
-            protocol,
-            &options.endpoint,
-            &options.model,
-            &key,
-        ))
+        Runtime::builder(
+            options
+                .host
+                .model(&options.endpoint, &options.model, options.messages)?,
+        )
     };
-    if let Some(seconds) = options.model_timeout {
-        builder = builder.model_timeout(Duration::from_secs(seconds));
-    }
-    if let Some(seconds) = options.tool_timeout {
-        builder = builder.tool_timeout(Duration::from_secs(seconds));
-    }
-    if !options.skill.is_empty() {
-        let catalog = SkillCatalog::discover(&options.skills_dir)?;
-        for name in &options.skill {
-            builder = builder.skill(catalog.load(name)?);
-        }
-    }
+    builder = options.host.configure(
+        builder,
+        options.workspace_root.as_deref(),
+        options.allow_write,
+    )?;
+    let legacy = options.mcp.is_some();
     if let Some(program) = options.mcp {
         let args = options.arg.iter().map(String::as_str).collect::<Vec<_>>();
         let mut mcp = Mcp::connect("remote", &program, &args).await?;
-        if let Some(seconds) = options.tool_timeout {
+        if let Some(seconds) = options.host.tool_timeout {
             mcp = mcp.call_timeout(Duration::from_secs(seconds));
         }
         builder = mcp.register(builder);
@@ -409,13 +513,38 @@ async fn execute(
         options.model,
         options.endpoint,
     ))?;
-    let runtime = builder
+    let runtime = options
+        .host
+        .connect(builder, legacy)
+        .await?
         .store(store)
-        .version(version)
-        .policy(|call: &Call| call.name.starts_with("remote__"))
+        .version(options.host.version(version))
         .approval("local", 600)
         .build()?;
-    let run = runtime.start(session, prompt, id)?;
+    let run = if options.resuming {
+        runtime.resume(session, id)?
+    } else {
+        runtime.start_content(session, blocks, id)?
+    };
+    if options.compact {
+        run.compact()?;
+    }
+    if let Some(text) = options.steer {
+        run.steer(text)?;
+    }
+    if let Some(text) = options.follow_up {
+        run.follow_up(text)?;
+    }
+    if let Some(key) = options.wait_for {
+        run.pause_until(WaitCondition::Signal(key))?;
+    }
+    if let Some(key) = options.signal {
+        run.signal(&key)?;
+    }
+    if let Some(wait) = run.wait_condition()? {
+        eprintln!("{}", serde_json::json!({"waiting":wait}));
+        return Ok(ExitCode::from(22));
+    }
     let mut updates = run.subscribe();
     let mut decision = options
         .approve

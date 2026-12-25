@@ -1,4 +1,5 @@
 import argparse
+from install import BUILD_ARGS, TOOLS
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -16,7 +17,7 @@ from rc_support import build_environment, collect_artifacts, export_source, run_
 STAGES = [
     'preflight', 'cargo_version', 'rustc_version', 'python_version', 'source',
     'gate', 'build', 'artifacts', 'sdk_format', 'sdk_build', 'sdk_artifact',
-    'sdk_first', 'sdk_replay', 'cli', 'acp',
+    'sdk_first', 'sdk_replay', 'cli', 'acp', 'tui', 'evals',
 ]
 
 
@@ -115,12 +116,15 @@ def main():
         report['source_identity'] = hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()
         report['source_files'] = len(entries)
         report['source_manifest'] = str(output / 'source-manifest.json')
+        if (source / '.cargo/config.toml').is_file():
+            (work / '.cargo').mkdir()
+            shutil.copyfile(source / '.cargo/config.toml', work / '.cargo/config.toml')
         execute('gate', ['sh', str(source / 'scripts/release-check.sh')])
         cargo = ['cargo', 'build', '--offline', '--locked', '--release', '--message-format=json']
         execute('build', cargo + ['--manifest-path', str(source / 'Cargo.toml'),
-                                  '-p', 'omega-cli', '-p', 'omega-acp', '--bins'])
+                                  *BUILD_ARGS, '--bins'])
         report['artifacts'] = action('artifacts', lambda: collect_artifacts(
-            logs / 'build.log', ['omega', 'omega-acp'], target, output / 'artifacts'))
+            logs / 'build.log', TOOLS, target, output / 'artifacts'))
         sdk_manifest = source / 'examples/rc_host/Cargo.toml'
         execute('sdk_format', ['cargo', 'fmt', '--manifest-path', str(sdk_manifest), '--', '--check'])
         execute('sdk_build', cargo + ['--manifest-path', str(sdk_manifest)])
@@ -131,10 +135,12 @@ def main():
         execute('sdk_replay', [sdk, str(work / 'sdk')])
         tests = ['cargo', 'test', '--offline', '--locked', '--manifest-path', str(source / 'Cargo.toml')]
         execute('cli', tests + ['-p', 'omega-cli', '--test', 'host', '--test', 'json_contract',
-                                '--test', 'reconciliation_contract'],
+                                '--test', 'reconciliation_contract', '--test', 'workflow'],
                 {'OMEGA_TEST_CLI_BIN': report['artifacts']['omega']['path']})
         execute('acp', tests + ['-p', 'omega-acp', '--test', 'stdio', '--test', 'protocol_contract'],
                 {'OMEGA_TEST_ACP_BIN': report['artifacts']['omega-acp']['path']})
+        execute('tui', [str(output / 'artifacts' / 'omega-tui'), '--help'])
+        execute('evals', [str(output / 'artifacts' / 'omega-evals'), '--trials', '1'])
         report['status'] = 'passed'
         code = 0
     except CheckFailure as error:

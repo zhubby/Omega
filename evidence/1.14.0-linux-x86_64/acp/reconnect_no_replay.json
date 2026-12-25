@@ -1,0 +1,69 @@
+{
+  "session_id": "92996cb6-dc59-43f2-88ad-24e771d050df",
+  "scenario": "reconnect_no_replay",
+  "reconnected": {
+    "agent": {
+      "name": "omega",
+      "version": "1.14.0"
+    },
+    "client": {
+      "name": "Agentic.nvim",
+      "version": "0.0.1"
+    },
+    "neovim": 5760,
+    "capabilities": {
+      "promptCapabilities": {
+        "embeddedContext": true
+      },
+      "loadSession": true
+    },
+    "files": {
+      "note.txt": {
+        "size": 5,
+        "ino": 994716,
+        "mtime": {
+          "nsec": 251960021,
+          "sec": 1798092372
+        },
+        "ctime": {
+          "nsec": 253960059,
+          "sec": 1798092372
+        },
+        "lines": [
+          "HELLO"
+        ]
+      },
+      "denied.txt": false,
+      "../outside.txt": false
+    },
+    "protocol": 1,
+    "pid": 5771,
+    "version": "0.12.6+v0.12.6",
+    "session": "92996cb6-dc59-43f2-88ad-24e771d050df"
+  },
+  "before_and_after_load_database_sha256": "851af57791f8edebe03f5369ec10ac6549d6aa928abd255c443fc81e72cb90be",
+  "load_trace_bytes": 0,
+  "history_events_preserved": 18,
+  "tool_executions_after_restart": 0,
+  "followup_model_requests": 1,
+  "continuation": "RESUMED.",
+  "files_after_continuation": {
+    "note.txt": {
+      "size": 5,
+      "ino": 994716,
+      "mtime": {
+        "nsec": 251960021,
+        "sec": 1798092372
+      },
+      "ctime": {
+        "nsec": 253960059,
+        "sec": 1798092372
+      },
+      "lines": [
+        "HELLO"
+      ]
+    },
+    "denied.txt": false,
+    "../outside.txt": false
+  }
+}

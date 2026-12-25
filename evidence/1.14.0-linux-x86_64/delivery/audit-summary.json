@@ -1,0 +1,27 @@
+{
+  "advisory_db": "target/v14/advisory-db-main",
+  "format": "omega-dependency-audit-v2",
+  "result": "Current workspace, RC host and live host lockfiles have zero known vulnerabilities and zero unmaintained, unsound or notice warnings. The prior RUSTSEC-2026-0543 chrono warning was removed by disabling rmcp auth and using the local reqwest client_secret_post implementation. The prior workspace report is historical evidence from before this dependency change.",
+  "scans": {
+    "live": {
+      "dependency_count": 255,
+      "report_sha256": "97a92e160f53bc5f3f9a421cef3469edba29918eea31ad6815939670acdb8558",
+      "vulnerabilities": 0,
+      "warnings": {}
+    },
+    "rc": {
+      "dependency_count": 135,
+      "report_sha256": "7109f9fdfc558187827ddbd90b0c247d89cc64c6d74285dc3ca5d5226d78f6a7",
+      "vulnerabilities": 0,
+      "warnings": {}
+    },
+    "workspace": {
+      "dependency_count": 351,
+      "report_sha256": "0fdf0acad154ed01e3e01f7bf41f56851be107cb7f62ca9afeaacea08853d585",
+      "vulnerabilities": 0,
+      "warnings": {}
+    }
+  },
+  "target": "linux-x86_64",
+  "tool": "cargo-audit 0.23.0"
+}

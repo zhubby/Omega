@@ -1,0 +1,116 @@
+{
+  "status": "passed",
+  "target": "linux-x86_64",
+  "host": "x86_64-unknown-linux-gnu",
+  "source_identity": "aba2c73b45af68fa988978a8916f87788db647e54f36819b98059c4d3090186c",
+  "source_package": {
+    "bytes": 553318,
+    "name": "omega-1.14.0-source.tar.gz",
+    "sha256": "5f314f2adcef4a485796b19a598ff07d7da267cc60feabe116efb0e079c8e5e2"
+  },
+  "source_files": 213,
+  "minimum_checked_rust": "1.97.1",
+  "scope": "Lowest tested Linux toolchain for this snapshot. Earlier releases untested. No MSRV commitment.",
+  "started_at": "2026-12-24T06:41:35Z",
+  "finished_at": "2026-12-24T06:50:09Z",
+  "tools": {
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "cargo": "cargo 1.97.1 (c980f4866 2026-06-30)",
+    "python": "Python 3.13.16"
+  },
+  "toolchain_manifest": {
+    "url": "https://static.rust-lang.org/dist/channel-rust-1.97.1.toml",
+    "sha256": "03569b1886ceb5c05276b50c8431ab111de944cd6140fe1fa7d821dd8e0f29cf",
+    "archives_sha256": {
+      "rustc-1.97.1-x86_64-unknown-linux-gnu.tar.xz": "9819d0a32d56bd339585319c80260e332779f5541fd66838ab7e016d6c814819",
+      "rust-std-1.97.1-x86_64-unknown-linux-gnu.tar.xz": "1c1e704ae80126b7de34f72ea2825f7fd01736dec20732faed47374b95282fba",
+      "cargo-1.97.1-x86_64-unknown-linux-gnu.tar.xz": "e1be5f5ff7f7f80ca506fb65770b759edbdc6d303781ed71c5de8ec8a8394779"
+    }
+  },
+  "isolated_home": true,
+  "fresh_cargo_target": true,
+  "cargo_cache": "Private copies of registry cache and index only",
+  "environment": {
+    "CARGO_BUILD_JOBS": "4",
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_INCREMENTAL": "0",
+    "CARGO_NET_OFFLINE": "true",
+    "RUST_TEST_THREADS": "3"
+  },
+  "stages": {
+    "workspace-check": {
+      "status": "passed",
+      "exit_code": 0,
+      "command": "cargo check --offline --locked --workspace --all-targets",
+      "started_at": "2026-12-24T06:41:41Z",
+      "finished_at": "2026-12-24T06:42:12Z",
+      "log_sha256": "1bc65ae9101dee9182388027148800971006e78d162eba672802e2e31555bf50"
+    },
+    "rc-check": {
+      "status": "passed",
+      "exit_code": 0,
+      "command": "cargo check --offline --locked --all-targets --manifest-path examples/rc_host/Cargo.toml",
+      "started_at": "2026-12-24T06:42:12Z",
+      "finished_at": "2026-12-24T06:42:21Z",
+      "log_sha256": "b83860094c13f1b276d2e0e56a1f3b0acd3b9501ccc19a43c3bba4d64fe85413"
+    },
+    "live-check": {
+      "status": "passed",
+      "exit_code": 0,
+      "command": "cargo check --offline --locked --all-targets --manifest-path examples/live_host/Cargo.toml",
+      "started_at": "2026-12-24T06:42:21Z",
+      "finished_at": "2026-12-24T06:42:40Z",
+      "log_sha256": "88f79ba6b43665a9d2463b8dbd1ec8c8dd0df7fdf17baac991e492594963ac8f"
+    },
+    "workspace-test": {
+      "status": "passed",
+      "exit_code": 0,
+      "command": "cargo test --offline --locked --workspace",
+      "started_at": "2026-12-24T06:42:40Z",
+      "finished_at": "2026-12-24T06:47:03Z",
+      "log_sha256": "d748597122899aae7042b2155e79c7e99e69d7342275ac9284503ea21c35d679",
+      "tests": {
+        "passed": 237,
+        "failed": 0,
+        "ignored": 2,
+        "measured": 0,
+        "filtered_out": 8
+      },
+      "ignored_tests": [
+        "live_local",
+        "ten_thousand_commands_survive_reopen_and_replay"
+      ]
+    },
+    "rc-test": {
+      "status": "passed",
+      "exit_code": 0,
+      "command": "cargo test --offline --locked --manifest-path examples/rc_host/Cargo.toml",
+      "started_at": "2026-12-24T06:47:03Z",
+      "finished_at": "2026-12-24T06:48:17Z",
+      "log_sha256": "493438e65b238dec30a523dce98a4b6383936930ea09170f12fbbcd4fa124189",
+      "tests": {
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered_out": 0
+      }
+    },
+    "live-test": {
+      "status": "passed",
+      "exit_code": 0,
+      "command": "cargo test --offline --locked --manifest-path examples/live_host/Cargo.toml",
+      "started_at": "2026-12-24T06:48:17Z",
+      "finished_at": "2026-12-24T06:50:09Z",
+      "log_sha256": "c1cc7078f05965ff7c3e8ffc54d785ea6b97008778deea3d69b7c217bf2eac2b",
+      "tests": {
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered_out": 0
+      }
+    }
+  }
+}

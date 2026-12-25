@@ -1,0 +1,52 @@
+{
+  "session_id": "92996cb6-dc59-43f2-88ad-24e771d050df",
+  "scenario": "approval_allow",
+  "tool": "create_file",
+  "input": {
+    "path": "note.txt",
+    "text": "HELLO"
+  },
+  "output": {
+    "Ok": {
+      "bytes": 5,
+      "path": "note.txt"
+    }
+  },
+  "after": {
+    "note.txt": {
+      "size": 5,
+      "ino": 994716,
+      "mtime": {
+        "nsec": 251960021,
+        "sec": 1798092372
+      },
+      "ctime": {
+        "nsec": 253960059,
+        "sec": 1798092372
+      },
+      "lines": [
+        "HELLO"
+      ]
+    },
+    "denied.txt": false,
+    "../outside.txt": false
+  },
+  "decision": {
+    "tool": "601cddf2-50ec-41f8-87ba-d9fad36e03ff",
+    "choice": "allow_once",
+    "number": "1",
+    "exact": true,
+    "before": {
+      "note.txt": false,
+      "denied.txt": false,
+      "../outside.txt": false
+    }
+  },
+  "displayed_diff": [
+    {
+      "path": "<temporary-directory>/workspace/note.txt",
+      "type": "diff",
+      "newText": "HELLO"
+    }
+  ]
+}

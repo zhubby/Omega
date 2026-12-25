@@ -10,7 +10,9 @@ Omega runs the loop between a model and your tools. Hosts provide the model, too
 
 This book is the maintained entry point for using and operating Omega. The repository [README](https://github.com/zhubby/Omega/blob/main/README.md) remains the concise project overview. Chinese milestone records and design history remain linked from the reference chapters.
 
-## v1.1.0 at a glance
+## v1.14.0 at a glance
+
+See the [integration guide](roadmap-1.14.md) for model profiles, project rules, terminal sessions, MCP discovery, upgrades and verification.
 
 - Runtime handles and child-task caches use weak references for completed work.
 - SQLite v3 archives immutable completed commands and updates only the current record.

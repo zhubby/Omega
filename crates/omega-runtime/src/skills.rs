@@ -184,3 +184,32 @@ fn header(reader: &mut impl BufRead) -> io::Result<SkillMetadata> {
         allowed_tools,
     })
 }
+
+impl Skill {
+    /// Add trusted, non-executable contextual instructions without granting any tools.
+    /// The digest is part of the same recovery identity as a file-backed skill.
+    pub fn context(name: &str, source: &str, instructions: String) -> io::Result<Self> {
+        if name.is_empty()
+            || name.len() > 64
+            || name.chars().any(char::is_control)
+            || source.len() > 4096
+            || instructions.trim().is_empty()
+            || instructions.len() > BODY_LIMIT as usize
+        {
+            return Err(invalid("invalid context resource"));
+        }
+        let metadata = SkillMetadata {
+            name: name.to_owned(),
+            description: source.to_owned(),
+            allowed_tools: None,
+        };
+        let mut hash = Sha256::new();
+        hash.update(serde_json::to_vec(&metadata)?);
+        hash.update(instructions.as_bytes());
+        Ok(Self {
+            metadata,
+            instructions,
+            digest: hash.finalize().into(),
+        })
+    }
+}

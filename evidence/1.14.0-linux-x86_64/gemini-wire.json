@@ -1,0 +1,41 @@
+{
+  "scope": "local Gemini to Chat bridge, text and tools, one SSE event per reply",
+  "live_report_sha256": "87ecdcebfd8cc2f80e13964a69eae2090da765812b1cfa6baa6ac8b2c58160c1",
+  "status": "passed",
+  "model": "qwen3-0.6b-7f403014",
+  "requests": 8,
+  "schemas_checked": 8,
+  "sse_events_matched": 8,
+  "persisted_responses_checked": 8,
+  "scenarios": {
+    "sdk": {
+      "status": "passed",
+      "tool": "lookup",
+      "requests": 2,
+      "continuation": "tracking matched",
+      "wire_sha256": "5795d315ddac768b8f178e6d1f9ffe45cb28fdd85e842dcd8a9206c839f63039"
+    },
+    "lookup": {
+      "status": "passed",
+      "tool": "remote__lookup",
+      "requests": 2,
+      "continuation": "tracking matched",
+      "wire_sha256": "a954985a83f6279316d15d6393f81b618fb3f019da5ceb43eb07db897a6eb71e"
+    },
+    "allow": {
+      "status": "passed",
+      "tool": "remote__write_note",
+      "requests": 2,
+      "continuation": "tracking matched",
+      "wire_sha256": "fcae730e7abf910dcc989ee193b75d9617be45b693ff87b7d99f0cbddf8b2770"
+    },
+    "deny": {
+      "status": "passed",
+      "tool": "remote__write_note",
+      "requests": 2,
+      "continuation": "rejected",
+      "wire_sha256": "e090691b15f54784ab2ee55b7b84f04983b320315e951d3a2271dde4a31d4c0f"
+    }
+  },
+  "digest_order": "SHA-256 of concatenated binary SHA-256 digests by request time, then request.json, chat-request.json, chat-response.json, response.sse"
+}

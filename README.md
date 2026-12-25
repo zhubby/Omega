@@ -25,6 +25,21 @@ Omega runs the loop between a model and your tools. Your application decides whi
 
 If a process stops halfway through a tool call, the most important question is whether the action already happened. With SQLite enabled, Omega saves the execution ticket before it calls the tool. On restart, it can replay a completed command, retry a safe call with its original key, or pause while you verify the result.
 
+## 1.14 integration
+
+[Download Omega 1.14.0 for Linux x86_64](https://github.com/zhubby/Omega/releases/tag/v1.14.0) and [verify the signed archives](docs/distribution-acceptance.md#verify). The binary bundle contains `omega`, `omega-acp`, `omega-tui`, and `omega-evals`. After verification, extract it into an empty directory and run `./bin/omega --help`.
+
+The [1.14 guide](docs/guide/roadmap-1.14.md) covers project rules, targeted checks, images, the full-screen editor, session trees and MCP discovery. See [model login](docs/guide/model-login.md), [terminal commands](crates/omega-tui/README.md), [extension packages](crates/omega-extensions/PACKAGES.md), and [paired evaluations](crates/omega-evals/README.md). Use `omega-evals --suite --trials 3` for the eight offline scenarios.
+
+## Earlier integration
+
+See the [upgrade guide](docs/guide/roadmap-1.9.md), [coding host](crates/omega-coding/README.md), [MCP configuration](crates/omega-mcp/README.md), and [extension protocol](crates/omega-extensions/README.md). Run a local terminal or exercise the editing workflow offline.
+
+```sh
+cargo run --locked --offline -p omega-tui -- --demo
+cargo run --locked --offline -p omega-evals -- --trials 3
+```
+
 ## Quick start
 
 Run the [order example](crates/omega/examples/order.rs) from the repository root with a Rust toolchain that supports the 2024 edition. The first command downloads the locked dependencies. The example then runs offline without a model server or API key.
@@ -258,7 +273,7 @@ cargo build --release --locked -p omega-acp
   --db "$HOME/omega-acp.db"
 ```
 
-The adapter uses OpenAI Chat. It accepts newline-delimited JSON-RPC messages up to 4 MiB per line. Start with `initialize`, then use `session/new` or `session/load`. Send text or embedded text resources through `session/prompt` and listen for `session/update`. Use `session/cancel` to request cancellation. Pass an empty `mcpServers` array. The adapter does not fetch resource links or expose a shell.
+The adapter defaults to OpenAI Chat. Use `--protocol` to select Messages, Responses or Gemini. It accepts newline-delimited JSON-RPC messages up to 4 MiB per line. Start with `initialize`, then use `session/new` or `session/load`. Send text or embedded text resources through `session/prompt` and listen for `session/update`. Use `session/cancel` to request cancellation. Pass an empty `mcpServers` array. The adapter does not fetch resource links or expose a shell.
 
 Save the `sessionId` returned by `session/new`. Reconnect with the same database and canonical working directory. Loading replays committed messages and tool status without sending a new model request. It cancels interrupted inference and pending approvals. An unresolved write blocks loading with `-32003` until you [verify the write](#recover-an-interrupted-editor-write).
 
@@ -276,7 +291,7 @@ Omit `cursor` and `limit` to start at index 0 with a page size of 64. Both must 
 
 ### Grant file access
 
-File tools are off by default. Pass `--workspace-root /absolute/project` to allow read operations in that directory or a subdirectory chosen as the session's `cwd`. Add `--allow-write` to enable edits. Each call requires a one-time approval through `session/request_permission`. The ticket lasts 300 seconds. For edits, the editor receives the prepared diff.
+File tools are off by default. Pass `--workspace-root /absolute/project` to allow read operations in that directory or a subdirectory chosen as the session's `cwd`. Add `--allow-write` to enable edits. By default each call requires a one-time approval through `session/request_permission`. The ticket lasts 300 seconds. For edits, the editor receives the prepared diff.
 
 The SDK exposes the same tools. With a model supplied by the host, enable writes and require approval like this.
 
@@ -413,16 +428,16 @@ New snapshot fields use defaults for older records. A legacy run gets a run ID a
 
 ### Release checks
 
-The workspace version is **1.1.0**. Use local source dependencies. The minimum supported Rust version, license, and public distribution channel remain open. The following checks run locally and do not publish artifacts.
+The workspace version is **1.14.0**. Omega uses the [Apache-2.0 license](LICENSE). The minimum supported Rust and Cargo version for Linux x86_64 is 1.97.1. The following checks run locally and do not publish artifacts.
 
 | Check | Command | What it verifies |
 | --- | --- | --- |
 | [Release candidate](docs/rc-acceptance.md) | `sh scripts/rc-check.sh --output /tmp/omega-rc` | Exports the source manifest, builds in a fresh target directory, and tests the copied CLI, ACP, and standalone SDK binaries, including restart and replay. |
-| [Distribution](docs/distribution-acceptance.md) | `sh scripts/dist-check.sh --rc /tmp/omega-rc --output /tmp/omega-dist` | Validates a passing Darwin arm64 rehearsal, builds source and binary archives, unpacks them, and reruns the checks. |
+| [Distribution](docs/distribution-acceptance.md) | `sh scripts/dist-check.sh --rc /tmp/omega-rc --output /tmp/omega-dist` | Validates a passing rehearsal on Linux x86_64, builds source and binary archives, unpacks them, and reruns the checks. |
 | [Live hosts](docs/live-acceptance.md) | `sh scripts/live-check.sh --dist /tmp/omega-dist --output /tmp/omega-live` | Checks package identity and prepares an ACP client handoff. Without the required live evidence it exits with code 2. |
 
-Choose a new output directory for each run. The scripts clear inherited Cargo build targets, compiler wrappers, and target runners. The [distribution policy](scripts/release-policy.json) pins Rust and Cargo 1.98.1 and Python 3.15.2 for Darwin arm64.
+Choose a new output directory for each run. The scripts clear inherited Cargo build targets, compiler wrappers, and target runners. The [distribution policy](scripts/release-policy.json) pins Rust and Cargo 1.100.1 with Python 3.13.16 for Linux x86_64. The MSRV check uses an isolated Rust/Cargo 1.97.1 toolchain and does not extend support to other platforms.
 
-Live model checks require an existing loopback server. Add `--enable-live --endpoint http://127.0.0.1:18991 --model qwen3 --provider-label 'server/model version'` to the live-host command. A real ACP client requires separate operator evidence. The scripts leave `publication_ready` false.
+For four-protocol live acceptance, use [separate provider configurations](docs/live-acceptance.md). The legacy two-protocol check accepts an existing loopback server. Add `--enable-live --endpoint http://127.0.0.1:18991 --model qwen3 --provider-label 'server/model version'` to the live-host command. A real ACP client requires separate operator evidence. The scripts record local checks only. See the [release decision](https://github.com/zhubby/Omega/blob/main/evidence/1.14.0-linux-x86_64/engineering/release-approval.json) and [download verification](https://github.com/zhubby/Omega/blob/main/evidence/1.14.0-linux-x86_64/engineering/publication.json) on `main` for publication status.
 
 See the [Omega mdBook](https://zhubby.github.io/Omega/) for the maintained documentation, or open the [runtime design](docs/runtime-design.md), [release readiness notes](docs/release-readiness.md), and [changelog](CHANGELOG.md) directly for design decisions and milestone history.

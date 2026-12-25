@@ -30,6 +30,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = dir.path().join("sessions.db");
     let store = Arc::new(SqliteStore::open(&path)?);
     let runtime = Runtime::builder(Answer)
+        .history_window(16)
         .context(ContextManager::new(ContextBudget::characters(8_000)))
         .store(store.clone())
         .build()?;

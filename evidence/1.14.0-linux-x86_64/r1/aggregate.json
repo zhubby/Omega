@@ -1,0 +1,143 @@
+{
+  "format": "omega-compare-r1-evidence-v1",
+  "scope": "Linux x86_64, same local Qwen3 model, Omega 1.14.0 distribution binary versus Pi 1.10.0, six paired scenarios, three trials per side",
+  "model": "qwen3-0.6b-7f403014",
+  "model_sha256": "7f4030143c1c477224c5434f8272c662a8b042079a0a584f0a27a1684fe2e1fa",
+  "provider": "llama.cpp local loopback, temperature 0, seed 42",
+  "clients": {
+    "omega": {
+      "version": "omega-cli 1.14.0",
+      "sha256": "646d30ea2ee02e380cf46670c4daa5a567b4edfc4e7ebcbe39b34b742aca9b36"
+    },
+    "pi": {
+      "version": "1.10.0",
+      "sha256": "751cbf0ae60a3783a90c9490798cfdd79fa2e49fda1125ea8a87658af6a1b4f2"
+    },
+    "evals": {
+      "version": "omega-evals 1.14.0",
+      "sha256": "a9d1bb8db5ab1edda3fe8a555ee58277d10973146c1c5343d585a9e712e0e8f4"
+    }
+  },
+  "budget": {
+    "turns": 8,
+    "max_tokens": 256,
+    "temperature": 0,
+    "tool_calls": 20,
+    "timeout": 180
+  },
+  "trials": 36,
+  "results_sha256": {
+    "cross-file.json": "929664158727e03ea121ad9e8745a0252e47e31c768527aa7701c292a7c52fba",
+    "large-file.json": "8ce6c16240e27015f813066d5eeb5094a5cdb48d1b4cb860bd9668c7b0d0670f",
+    "project-rules.json": "a911efc47508ee933a8a8dd438d197e31d202ec187c49af4651e7049ac3158bb",
+    "rejection.json": "2726df255bc66e8ee20062f12f6d21c413aade9905ef2575dd7c34c5987ab076",
+    "single.json": "b54d52f950a6bf4c7ebc428afeebc5275365708b7420e97e1e47314164c49ad1",
+    "targeted-test.json": "3c6f67d4e5beb9553a9ac02880b03f53243bbb1d88f8a06ae28d613cd2bba865"
+  },
+  "summary": {
+    "omega": {
+      "trials": 18,
+      "passed": 3,
+      "failures": {
+        "content": 15
+      },
+      "by_scenario": {
+        "cross-file": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "large-file": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "project-rules": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "rejection": {
+          "trials": 3,
+          "passed": 3,
+          "failures": {}
+        },
+        "single": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "targeted-test": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        }
+      }
+    },
+    "pi": {
+      "trials": 18,
+      "passed": 3,
+      "failures": {
+        "content": 15
+      },
+      "by_scenario": {
+        "cross-file": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "large-file": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "project-rules": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "rejection": {
+          "trials": 3,
+          "passed": 3,
+          "failures": {}
+        },
+        "single": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        },
+        "targeted-test": {
+          "trials": 3,
+          "passed": 0,
+          "failures": {
+            "content": 3
+          }
+        }
+      }
+    }
+  },
+  "unpaired": {},
+  "limitations": [
+    "recovery and long-context remain unpaired",
+    "results measure this model, task set and budget only",
+    "failed attempts remain in denominator and are not converted to passes"
+  ]
+}

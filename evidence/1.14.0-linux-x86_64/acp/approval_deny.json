@@ -1,0 +1,63 @@
+{
+  "session_id": "92996cb6-dc59-43f2-88ad-24e771d050df",
+  "scenario": "approval_deny",
+  "tool": "create_file",
+  "input": {
+    "path": "denied.txt",
+    "text": "HELLO"
+  },
+  "output": {
+    "Err": "rejected"
+  },
+  "after": {
+    "note.txt": {
+      "size": 5,
+      "ino": 994716,
+      "mtime": {
+        "nsec": 251960021,
+        "sec": 1798092372
+      },
+      "ctime": {
+        "nsec": 253960059,
+        "sec": 1798092372
+      },
+      "lines": [
+        "HELLO"
+      ]
+    },
+    "denied.txt": false,
+    "../outside.txt": false
+  },
+  "decision": {
+    "tool": "6642cec8-ed1c-41df-b348-734e3c87287c",
+    "choice": "reject_once",
+    "number": "2",
+    "exact": true,
+    "before": {
+      "note.txt": {
+        "size": 5,
+        "ino": 994716,
+        "mtime": {
+          "nsec": 251960021,
+          "sec": 1798092372
+        },
+        "ctime": {
+          "nsec": 253960059,
+          "sec": 1798092372
+        },
+        "lines": [
+          "HELLO"
+        ]
+      },
+      "denied.txt": false,
+      "../outside.txt": false
+    }
+  },
+  "displayed_diff": [
+    {
+      "path": "<temporary-directory>/workspace/denied.txt",
+      "type": "diff",
+      "newText": "HELLO"
+    }
+  ]
+}

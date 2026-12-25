@@ -16,7 +16,7 @@ from rc_support import build_environment, collect_artifacts, run_stage, save_rep
 STAGES = [
     'preflight', 'cargo_version', 'rustc_version', 'python_version', 'policy', 'baseline',
     'input', 'packages', 'unpack', 'gate', 'sdk_format', 'sdk_build', 'sdk_artifact',
-    'sdk_first', 'sdk_replay', 'cli', 'acp',
+    'sdk_first', 'sdk_replay', 'cli', 'acp', 'tui', 'evals',
 ]
 
 
@@ -84,7 +84,7 @@ def main():
 
     def baseline(policy, tools):
         if any(report['environment'][name] != policy['target'][name] for name in ['system', 'machine']):
-            raise ValueError('This delivery rehearsal only supports native Darwin arm64')
+            raise ValueError('This delivery rehearsal requires a matching native target')
         return validate_tools(tools, policy)
 
     if os.name == 'posix':
@@ -99,7 +99,7 @@ def main():
         report['stages']['preflight'] = {'status': 'passed'}
         for tool in ['cargo', 'rustc', 'python3']:
             execute(f'{tool if tool != "python3" else "python"}_version', [tool, '--version'])
-        policy = action('policy', lambda: load_policy(root / 'scripts/release-policy.json'))
+        policy = action('policy', lambda: load_policy(root / 'scripts/release-policy.json', report['environment']))
         report['policy'] = policy
         tools = {name: (logs / f'{name}_version.log').read_text().strip()
                  for name in ['cargo', 'rustc', 'python']}
@@ -116,6 +116,9 @@ def main():
         action('unpack', unpack)
         source = output / 'unpacked/source/source'
         binaries = output / 'unpacked/binaries/bin'
+        if (source / '.cargo/config.toml').is_file():
+            (work / '.cargo').mkdir()
+            shutil.copyfile(source / '.cargo/config.toml', work / '.cargo/config.toml')
         execute('gate', ['sh', str(source / 'scripts/release-check.sh')])
         sdk_manifest = source / 'examples/rc_host/Cargo.toml'
         execute('sdk_format', ['cargo', 'fmt', '--manifest-path', str(sdk_manifest), '--', '--check'])
@@ -128,10 +131,12 @@ def main():
         execute('sdk_replay', [sdk, str(work / 'sdk')])
         tests = ['cargo', 'test', '--offline', '--locked', '--manifest-path', str(source / 'Cargo.toml')]
         execute('cli', tests + ['-p', 'omega-cli', '--test', 'host', '--test', 'json_contract',
-                                '--test', 'reconciliation_contract'],
+                                '--test', 'reconciliation_contract', '--test', 'workflow'],
                 {'OMEGA_TEST_CLI_BIN': str(binaries / 'omega')})
         execute('acp', tests + ['-p', 'omega-acp', '--test', 'stdio', '--test', 'protocol_contract'],
                 {'OMEGA_TEST_ACP_BIN': str(binaries / 'omega-acp')})
+        execute('tui', [str(binaries / 'omega-tui'), '--help'])
+        execute('evals', [str(binaries / 'omega-evals'), '--trials', '1'])
         report['status'] = 'passed'
         code = 0
     except CheckFailure as error:

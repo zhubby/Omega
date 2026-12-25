@@ -33,7 +33,7 @@ def fingerprint(path):
 
 
 def allowed_source_file(relative):
-    return relative.as_posix() in {'.gitignore', 'assets/omega-256.png'} or relative.suffix in {
+    return relative.as_posix() in {'.gitignore', 'LICENSE', 'assets/omega-256.png'} or relative.suffix in {
         '.rs', '.toml', '.lock', '.md', '.py', '.sh', '.json', '.txt', '.css', '.png',
     }
 

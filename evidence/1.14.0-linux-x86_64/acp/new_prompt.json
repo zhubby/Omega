@@ -1,0 +1,8 @@
+{
+  "session_id": "92996cb6-dc59-43f2-88ad-24e771d050df",
+  "scenario": "new_prompt",
+  "prompt": "Without tools, reply with the one word HELLO.",
+  "answer": "HELLO",
+  "model": "qwen3-0.6b-7f403014",
+  "endpoint": "http://127.0.0.1:19144"
+}

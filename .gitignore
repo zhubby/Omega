@@ -3,3 +3,5 @@
 /omega.db*
 /docs/book/
 /book/
+__pycache__/
+*.pyc

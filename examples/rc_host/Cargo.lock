@@ -55,6 +55,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
 name = "bit-set"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -602,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "omega"
-version = "1.1.0"
+version = "1.14.0"
 dependencies = [
  "omega-core",
  "omega-runtime",
@@ -610,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "omega-core"
-version = "1.1.0"
+version = "1.14.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -619,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "omega-rc-host"
-version = "1.1.0"
+version = "1.14.0"
 dependencies = [
  "omega",
  "omega-sqlite",
@@ -629,9 +635,10 @@ dependencies = [
 
 [[package]]
 name = "omega-runtime"
-version = "1.1.0"
+version = "1.14.0"
 dependencies = [
  "async-trait",
+ "base64",
  "cap-std",
  "futures",
  "jsonschema",
@@ -648,7 +655,7 @@ dependencies = [
 
 [[package]]
 name = "omega-sqlite"
-version = "1.1.0"
+version = "1.14.0"
 dependencies = [
  "omega-core",
  "omega-runtime",

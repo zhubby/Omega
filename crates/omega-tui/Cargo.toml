@@ -1,0 +1,23 @@
+[package]
+name = "omega-tui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description.workspace = true
+
+[dependencies]
+omega = { path = "../omega" }
+omega-host = { path = "../omega-host" }
+omega-sqlite = { path = "../omega-sqlite" }
+clap = { version = "4", features = ["derive"] }
+uuid = { version = "1", features = ["v4"] }
+serde_json.workspace = true
+futures.workspace = true
+omega-extensions = { path = "../omega-extensions" }
+crossterm = { version = "0.29", default-features = false, features = ["bracketed-paste", "events"] }
+unicode-width = "0.2"
+unicode-segmentation = "1"
+tokio = { workspace = true, features = ["io-util", "process", "time"] }
+[dev-dependencies]
+tempfile = "3"

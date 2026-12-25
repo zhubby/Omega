@@ -18,7 +18,7 @@ import dist_check
 
 
 POLICY = Path(__file__).resolve().parents[1] / 'release-policy.json'
-VERSION = '1.1.0'
+VERSION = '1.14.0'
 
 
 def write_json(path, value):
@@ -31,6 +31,7 @@ def fixture(root):
     files = {
         'Cargo.toml': f'[workspace.package]\nversion = "{VERSION}"\n',
         'Cargo.lock': 'version = 4\n',
+        'LICENSE': 'test license',
         'README.md': 'original SDK documentation\n',
         'scripts/release-check.sh': '#!/bin/sh\nexit 0\n',
         'examples/rc_host/Cargo.toml': '[workspace]\n',
@@ -45,7 +46,7 @@ def fixture(root):
         entries.append({'path': name, **fingerprint(path)})
     artifacts = {}
     (root / 'artifacts').mkdir()
-    for name in ['omega', 'omega-acp', 'omega-rc-host']:
+    for name in ['omega', 'omega-acp', 'omega-tui', 'omega-evals', 'omega-rc-host']:
         path = root / 'artifacts' / name
         path.write_text('#!/bin/sh\nexit 0\n')
         path.chmod(0o755)
@@ -57,8 +58,8 @@ def fixture(root):
         'stages': {name: {'status': 'passed', 'exit_code': 0} for name in STAGES},
         'source_manifest': str(root / 'source-manifest.json'), 'source_files': len(entries),
         'source_identity': hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest(),
-        'environment': {'system': 'Darwin', 'machine': 'arm64', 'tools': {
-            'rustc': 'rustc 1.98.1 (test)', 'cargo': 'cargo 1.98.1 (test)', 'python': 'Python 3.15.2',
+        'environment': {'system': 'Linux', 'machine': 'x86_64', 'tools': {
+            'rustc': 'rustc 1.100.1 (test)', 'cargo': 'cargo 1.100.1 (test)', 'python': 'Python 3.13.16',
         }},
         'artifacts': artifacts,
     }
@@ -81,10 +82,10 @@ class InputTests(FixtureCase):
         result = validate_rc(self.root, self.policy)
         self.assertEqual(result['version'], VERSION)
         self.assertEqual(result['source_identity'], self.report['source_identity'])
-        self.assertEqual(set(result['artifacts']), {'omega', 'omega-acp', 'omega-rc-host'})
+        self.assertEqual(set(result['artifacts']), {'omega', 'omega-acp', 'omega-tui', 'omega-evals', 'omega-rc-host'})
 
     def test_modified_or_missing_source_and_artifacts_are_rejected(self):
-        for name in ['source/README.md', 'artifacts/omega', 'artifacts/omega-rc-host']:
+        for name in ['source/README.md', 'artifacts/omega', 'artifacts/omega-rc-host', 'artifacts/omega-tui', 'artifacts/omega-evals']:
             path = self.root / name
             contents = path.read_bytes()
             for replacement in [b'changed', None]:
@@ -114,7 +115,7 @@ class InputTests(FixtureCase):
                     validate_rc(self.root, self.policy)
 
     def test_wrong_target_version_toolchain_and_source_manifest_are_rejected(self):
-        for key, value in [('machine', 'x86_64'), ('system', 'Linux'),
+        for key, value in [('machine', 'arm64'), ('system', 'OtherOS'),
                            ('tools', {'rustc': 'rustc 0.0.0'})]:
             write_json(self.root / 'report.json', self.report | {
                 'environment': self.report['environment'] | {key: value},
@@ -317,8 +318,8 @@ class DriverTests(FixtureCase):
                                        '--output', str(output)]), \
                 patch('dist_check.run_stage', side_effect=operation), \
                 patch('dist_check.shutil.which', return_value='/mock/tool'), \
-                patch('dist_check.platform.system', return_value='Darwin'), \
-                patch('dist_check.platform.machine', return_value='arm64'), \
+                patch('dist_check.platform.system', return_value='Linux'), \
+                patch('dist_check.platform.machine', return_value='x86_64'), \
                 patch('dist_check.signal.signal'), \
                 patch.dict(os.environ, extra_environment or {}):
             code = dist_check.main()
@@ -365,6 +366,8 @@ class DriverTests(FixtureCase):
             self.assertFalse(CARGO_OVERRIDES.keys() & environment.keys())
             if name not in ['cli', 'acp']:
                 self.assertNotIn('OMEGA_TEST_CLI_BIN', environment)
+        for stage, binary in [('tui', 'omega-tui'), ('evals', 'omega-evals')]:
+            self.assertEqual(calls[stage][0][0], str(output / 'unpacked/binaries/bin' / binary))
         self.assertIn(str(output / 'unpacked/source/source/scripts/release-check.sh'),
                       calls['gate'][0])
         self.assertEqual(calls['sdk_first'][0], calls['sdk_replay'][0])

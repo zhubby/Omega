@@ -1,0 +1,353 @@
+{
+  "product_version": "1.14.0",
+  "environment": {
+    "machine": "x86_64",
+    "system": "Linux",
+    "tools": {
+      "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "python": "Python 3.13.16",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+    }
+  },
+  "scope": "Local inference on one model. Chat, Messages and Responses use llama.cpp. Gemini uses a local Chat bridge. No cloud or human sign-off.",
+  "binding": {
+    "source_identity": "aba2c73b45af68fa988978a8916f87788db647e54f36819b98059c4d3090186c",
+    "acp_sha256": "b2a9ada2313b312a9ecadbb2051dadf184d1791b3395ec3a22a0acef2d392b62",
+    "packages": {
+      "binaries": {
+        "bytes": 43835036,
+        "name": "omega-1.14.0-linux-x86_64.tar.gz",
+        "sha256": "05f0535082975408b2544d0da880592a46c1a7e27ff373cdad541c11aad3badc"
+      },
+      "source": {
+        "bytes": 553318,
+        "name": "omega-1.14.0-source.tar.gz",
+        "sha256": "5f314f2adcef4a485796b19a598ff07d7da267cc60feabe116efb0e079c8e5e2"
+      }
+    }
+  },
+  "source_files": 213,
+  "rc": {
+    "started_at": "2026-12-24T03:35:36.616318+00:00",
+    "finished_at": "2026-12-24T03:49:51.048767+00:00",
+    "status": "passed",
+    "report": {
+      "bytes": 9572,
+      "sha256": "111000852ee8c02efd502662fce9c2f9360313a27b1843755ebad4aff7674f20"
+    },
+    "stages": {
+      "preflight": "passed",
+      "cargo_version": "passed",
+      "rustc_version": "passed",
+      "python_version": "passed",
+      "source": "passed",
+      "gate": "passed",
+      "build": "passed",
+      "artifacts": "passed",
+      "sdk_format": "passed",
+      "sdk_build": "passed",
+      "sdk_artifact": "passed",
+      "sdk_first": "passed",
+      "sdk_replay": "passed",
+      "cli": "passed",
+      "acp": "passed",
+      "tui": "passed",
+      "evals": "passed"
+    }
+  },
+  "dist": {
+    "started_at": "2026-12-24T03:50:11.808638+00:00",
+    "finished_at": "2026-12-24T03:58:15.288007+00:00",
+    "status": "passed",
+    "report": {
+      "bytes": 59291,
+      "sha256": "2712b4ec86597efb9cc5ba30aca13ada1cf075053cf66752354058a542fc0cf4"
+    },
+    "stages": {
+      "preflight": "passed",
+      "cargo_version": "passed",
+      "rustc_version": "passed",
+      "python_version": "passed",
+      "policy": "passed",
+      "baseline": "passed",
+      "input": "passed",
+      "packages": "passed",
+      "unpack": "passed",
+      "gate": "passed",
+      "sdk_format": "passed",
+      "sdk_build": "passed",
+      "sdk_artifact": "passed",
+      "sdk_first": "passed",
+      "sdk_replay": "passed",
+      "cli": "passed",
+      "acp": "passed",
+      "tui": "passed",
+      "evals": "passed"
+    }
+  },
+  "live": {
+    "started_at": "2026-12-24T06:17:54.229470+00:00",
+    "finished_at": "2026-12-24T06:25:24.131354+00:00",
+    "status": "passed",
+    "report": {
+      "bytes": 23072,
+      "sha256": "87ecdcebfd8cc2f80e13964a69eae2090da765812b1cfa6baa6ac8b2c58160c1"
+    },
+    "stages": {
+      "preflight": "passed",
+      "input": "passed",
+      "handoff": "passed",
+      "cargo_version": "passed",
+      "rustc_version": "passed",
+      "python_version": "passed",
+      "baseline": "passed",
+      "gate": "passed",
+      "sdk_format": "passed",
+      "sdk_tests": "passed",
+      "sdk_clippy": "passed",
+      "sdk_build": "passed",
+      "sdk_artifact": "passed",
+      "sdk_chat_first": "passed",
+      "sdk_chat_replay": "passed",
+      "sdk_messages_first": "passed",
+      "sdk_messages_replay": "passed",
+      "sdk_responses_first": "passed",
+      "sdk_responses_replay": "passed",
+      "sdk_gemini_first": "passed",
+      "sdk_gemini_replay": "passed",
+      "cli_chat": "passed",
+      "cli_messages": "passed",
+      "cli_responses": "passed",
+      "cli_gemini": "passed",
+      "acp_external": "passed"
+    }
+  },
+  "technical_status": "passed",
+  "release_status": "blocked",
+  "publication_ready": false,
+  "release_blockers": [
+    "Clean Git checkout acceptance unverified",
+    "License decision unresolved",
+    "Public/internal delivery channel decision unresolved",
+    "Final supported platform/toolchain declaration pending; no MSRV or other-platform promise",
+    "Candidate and publication approval not granted"
+  ],
+  "missing_protocols": [],
+  "local_model": {
+    "weights": {
+      "bytes": 522640096,
+      "sha256": "7f4030143c1c477224c5434f8272c662a8b042079a0a584f0a27a1684fe2e1fa"
+    },
+    "server": {
+      "bytes": 14424,
+      "sha256": "0f401589a34aabc75a2371cb39d92d717212e27d9a0c6e2bf30a8d643bf77d85"
+    },
+    "bridge": {
+      "bytes": 4803,
+      "sha256": "16365ab2202ceaa9ea453c2b93313b75cad85a367560b0365822b346568a03c1"
+    },
+    "settings": "-t 5 -c 8192 -np 1 --reasoning off --jinja --temp 0 --seed 42"
+  },
+  "live_host": {
+    "bytes": 21148504,
+    "sha256": "a402e3b9359d27862709b451b9f2a140a73f187b4af785497a91f108d539a626"
+  },
+  "providers": {
+    "chat": {
+      "endpoint": "http://127.0.0.1:19144",
+      "model": "qwen3-0.6b-7f403014",
+      "provider_label": "llama.cpp b12359-b1b770d90d / Qwen3-0.6B Q4_K_M 7f403014 / direct local chat endpoint",
+      "version_verification": "operator-supplied"
+    },
+    "gemini": {
+      "endpoint": "http://127.0.0.1:19145",
+      "model": "qwen3-0.6b-7f403014",
+      "provider_label": "llama.cpp b12359-b1b770d90d / Qwen3-0.6B Q4_K_M 7f403014 / local Gemini to Chat bridge (non-native)",
+      "version_verification": "operator-supplied"
+    },
+    "messages": {
+      "endpoint": "http://127.0.0.1:19144",
+      "model": "qwen3-0.6b-7f403014",
+      "provider_label": "llama.cpp b12359-b1b770d90d / Qwen3-0.6B Q4_K_M 7f403014 / direct local messages endpoint",
+      "version_verification": "operator-supplied"
+    },
+    "responses": {
+      "endpoint": "http://127.0.0.1:19144",
+      "model": "qwen3-0.6b-7f403014",
+      "provider_label": "llama.cpp b12359-b1b770d90d / Qwen3-0.6B Q4_K_M 7f403014 / direct local responses endpoint",
+      "version_verification": "operator-supplied"
+    }
+  },
+  "measurements": {
+    "sdk_chat_first": {
+      "model_requests": 2,
+      "replay": false,
+      "tool_calls": 1
+    },
+    "sdk_chat_replay": {
+      "model_requests": 0,
+      "replay": true,
+      "tool_calls": 1
+    },
+    "cli_chat": {
+      "allow": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 1
+      },
+      "deny": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 0
+      },
+      "lookup": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 1
+      }
+    },
+    "sdk_gemini_first": {
+      "model_requests": 2,
+      "replay": false,
+      "tool_calls": 1
+    },
+    "sdk_gemini_replay": {
+      "model_requests": 0,
+      "replay": true,
+      "tool_calls": 1
+    },
+    "cli_gemini": {
+      "allow": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 1
+      },
+      "deny": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 0
+      },
+      "lookup": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 1
+      }
+    },
+    "sdk_messages_first": {
+      "model_requests": 2,
+      "replay": false,
+      "tool_calls": 1
+    },
+    "sdk_messages_replay": {
+      "model_requests": 0,
+      "replay": true,
+      "tool_calls": 1
+    },
+    "cli_messages": {
+      "allow": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 1
+      },
+      "deny": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 0
+      },
+      "lookup": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 1
+      }
+    },
+    "sdk_responses_first": {
+      "model_requests": 2,
+      "replay": false,
+      "tool_calls": 1
+    },
+    "sdk_responses_replay": {
+      "model_requests": 0,
+      "replay": true,
+      "tool_calls": 1
+    },
+    "cli_responses": {
+      "allow": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 1
+      },
+      "deny": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 0
+      },
+      "lookup": {
+        "replay_events_unchanged": true,
+        "status": "passed",
+        "tool_calls": 1
+      }
+    }
+  },
+  "acp_external": {
+    "status": "passed",
+    "verification": "operator-attestation",
+    "client": {
+      "name": "Neovim + Agentic.nvim",
+      "version": "0.12.6 / 0.0.1 @ cbc1fc974aca2891fe3e50c37e0f9458de3bef79"
+    },
+    "observer": "Codex (AI operator) reviewed headless Neovim buffers, selected both approval keys via Lua and checked SQLite, trace and disk. No human sign-off.",
+    "observed_at": "2026-12-24T06:08:01Z",
+    "scenarios": {
+      "approval_allow": {
+        "status": "passed",
+        "bytes": 978,
+        "sha256": "8e0b3ae700be9727bf84a66bf45a1a9cfda3f65f6d39d4e93d3e11caf191d4e1"
+      },
+      "approval_deny": {
+        "status": "passed",
+        "bytes": 1210,
+        "sha256": "4a522a5235e2099f8ee247ac23a60c16c16e3ce4c79012aacb3236ba642c880e"
+      },
+      "initialize": {
+        "status": "passed",
+        "bytes": 783,
+        "sha256": "59203d27a06c04a76e3c9e87b2bf1dbe0f738a01da3ad7ab80a083fd11ce8714"
+      },
+      "new_prompt": {
+        "status": "passed",
+        "bytes": 243,
+        "sha256": "c5db34b5c34e45ca53f7a6d64d3a3e028d95ab03e5c96ca73f69b723f8e33499"
+      },
+      "reconnect_no_replay": {
+        "status": "passed",
+        "bytes": 1531,
+        "sha256": "16c30efee20fe06184a895465f0b8f210b145e95b7bd700c148fccdce1c56818"
+      },
+      "workspace_boundary": {
+        "status": "passed",
+        "bytes": 640,
+        "sha256": "90e92f6cd15757351347ed9ab454c8a9af6e75e9e7c7efb8eb8d18b5a6883da3"
+      }
+    }
+  },
+  "verified_outputs": {
+    "distinct_tracking_codes": 12,
+    "sdk_lookup_logs": 4,
+    "cli_replays_compared": 12,
+    "cli_allowed_notes": 4,
+    "cli_rejections_without_writes": 4
+  },
+  "prior_failed_attempts": [
+    {
+      "started_at": "2026-12-24T06:09:47.493053+00:00",
+      "finished_at": "2026-12-24T06:17:26.878459+00:00",
+      "status": "failed",
+      "report": {
+        "bytes": 11543,
+        "sha256": "fa03e26db9c493dfe0d64200c7b24626a74f6f90720fd68a5b091ce367d13471"
+      },
+      "stage": "sdk_chat_first",
+      "reason": "The model dropped the letters EG from the tracking code prefix after one successful lookup."
+    }
+  ]
+}

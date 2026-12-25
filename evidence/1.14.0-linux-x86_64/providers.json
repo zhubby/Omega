@@ -1,0 +1,22 @@
+{
+  "chat": {
+    "endpoint": "http://127.0.0.1:19144",
+    "model": "qwen3-0.6b-7f403014",
+    "provider_label": "llama.cpp b12359-b1b770d90d / Qwen3-0.6B Q4_K_M 7f403014 / direct local chat endpoint"
+  },
+  "messages": {
+    "endpoint": "http://127.0.0.1:19144",
+    "model": "qwen3-0.6b-7f403014",
+    "provider_label": "llama.cpp b12359-b1b770d90d / Qwen3-0.6B Q4_K_M 7f403014 / direct local messages endpoint"
+  },
+  "responses": {
+    "endpoint": "http://127.0.0.1:19144",
+    "model": "qwen3-0.6b-7f403014",
+    "provider_label": "llama.cpp b12359-b1b770d90d / Qwen3-0.6B Q4_K_M 7f403014 / direct local responses endpoint"
+  },
+  "gemini": {
+    "endpoint": "http://127.0.0.1:19145",
+    "model": "qwen3-0.6b-7f403014",
+    "provider_label": "llama.cpp b12359-b1b770d90d / Qwen3-0.6B Q4_K_M 7f403014 / local Gemini to Chat bridge (non-native)"
+  }
+}

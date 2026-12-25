@@ -1,0 +1,123 @@
+{
+  "approval": {
+    "approval_reference": "",
+    "approved_at": "",
+    "approved_by": "",
+    "status": "accepted_by_maintainer"
+  },
+  "candidate_license": "Apache-2.0",
+  "commands": [
+    "python3 -B scripts/license_check.py --output evidence/1.14.0-linux-x86_64/engineering/license-precheck.json --dependency-audit-output evidence/1.14.0-linux-x86_64/engineering/dependency-license-audit.json --security-summary target/v14/r3-audit/summary.json",
+    "cargo fetch --locked",
+    "cargo fetch --locked --manifest-path examples/rc_host/Cargo.toml",
+    "cargo fetch --locked --manifest-path examples/live_host/Cargo.toml",
+    "cargo metadata --manifest-path Cargo.toml --format-version 1 --locked --offline",
+    "cargo metadata --manifest-path examples/rc_host/Cargo.toml --format-version 1 --locked --offline",
+    "cargo metadata --manifest-path examples/live_host/Cargo.toml --format-version 1 --locked --offline",
+    "cargo-audit 0.23.0 against Cargo.lock, examples/rc_host/Cargo.lock, examples/live_host/Cargo.lock"
+  ],
+  "format": "omega-dependency-license-audit-v1",
+  "generated_at": "2026-12-25T01:48:28.835115+00:00",
+  "license_expression_counts": {
+    "(Apache-2.0 OR MIT) AND BSD-3-Clause": 2,
+    "(MIT OR Apache-2.0) AND Unicode-3.0": 4,
+    "Apache-2.0": 35,
+    "Apache-2.0 / MIT": 2,
+    "Apache-2.0 AND ISC": 2,
+    "Apache-2.0 OR ISC OR MIT": 4,
+    "Apache-2.0 OR MIT": 43,
+    "Apache-2.0 WITH LLVM-exception": 3,
+    "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT": 32,
+    "Apache-2.0/MIT": 4,
+    "BSD-2-Clause OR Apache-2.0 OR MIT": 6,
+    "BSD-3-Clause": 2,
+    "ISC": 4,
+    "MIT": 147,
+    "MIT OR Apache-2.0": 363,
+    "MIT OR Apache-2.0 OR LGPL-2.1-or-later": 3,
+    "MIT-0": 3,
+    "MIT/Apache-2.0": 28,
+    "Unicode-3.0": 36,
+    "Unlicense OR MIT": 12,
+    "Unlicense/MIT": 2,
+    "Zlib": 3,
+    "Zlib OR Apache-2.0 OR MIT": 1
+  },
+  "metadata_audit": {
+    "missing_license_metadata": [],
+    "packages": 741,
+    "scope_failures": [],
+    "scopes": {
+      "live_host": {
+        "lockfile": "examples/live_host/Cargo.lock",
+        "lockfile_sha256": "e34cae6317d8ebb84f3d63c2123bf153d07773698ad32184771eb7d7d93d9552",
+        "missing_license_metadata": [],
+        "packages": 255,
+        "status": "passed"
+      },
+      "rc_host": {
+        "lockfile": "examples/rc_host/Cargo.lock",
+        "lockfile_sha256": "2c4d7b5533e7ccb5c7d0a91fa771d247d95873b4cd57c21387696e8e2f5750e6",
+        "missing_license_metadata": [],
+        "packages": 135,
+        "status": "passed"
+      },
+      "workspace": {
+        "lockfile": "Cargo.lock",
+        "lockfile_sha256": "4c32bf1578e5ef3119a396528899a04b88f306c058e7f6f337d156f911adcb7e",
+        "missing_license_metadata": [],
+        "packages": 351,
+        "status": "passed"
+      }
+    },
+    "status": "passed"
+  },
+  "scope": "Linux x86_64 release candidate",
+  "security_audit": {
+    "scopes": {
+      "live": {
+        "dependency_count": 255,
+        "file": "target/v14/r3-audit/live.json",
+        "informational_warnings": [
+          "unmaintained",
+          "unsound",
+          "notice"
+        ],
+        "sha256": "97a92e160f53bc5f3f9a421cef3469edba29918eea31ad6815939670acdb8558",
+        "vulnerabilities_found": false,
+        "vulnerability_count": 0,
+        "warnings": {}
+      },
+      "rc": {
+        "dependency_count": 135,
+        "file": "target/v14/r3-audit/rc.json",
+        "informational_warnings": [
+          "unmaintained",
+          "unsound",
+          "notice"
+        ],
+        "sha256": "7109f9fdfc558187827ddbd90b0c247d89cc64c6d74285dc3ca5d5226d78f6a7",
+        "vulnerabilities_found": false,
+        "vulnerability_count": 0,
+        "warnings": {}
+      },
+      "workspace": {
+        "dependency_count": 351,
+        "file": "target/v14/r3-audit/workspace.json",
+        "informational_warnings": [
+          "unmaintained",
+          "unsound",
+          "notice"
+        ],
+        "sha256": "0fdf0acad154ed01e3e01f7bf41f56851be107cb7f62ca9afeaacea08853d585",
+        "vulnerabilities_found": false,
+        "vulnerability_count": 0,
+        "warnings": {}
+      }
+    },
+    "source_summary": "target/v14/r3-audit/summary.json",
+    "status": "passed",
+    "tool": "cargo-audit 0.23.0"
+  },
+  "status": "passed"
+}

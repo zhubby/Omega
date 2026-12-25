@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -15,7 +16,8 @@ from dist_support import create_packages, load_policy, validate_rc
 from rc_support import fingerprint
 from test_dist_check import POLICY, fixture, write_json
 from test_rc_check import CARGO_OVERRIDES
-from live_support import acp_template, live_environment, local_endpoint, provider_endpoint, unpack_distribution, validate_acp_evidence
+from live_support import (PROTOCOLS, acp_template, live_environment, load_providers, local_endpoint,
+                          provider_endpoint, unpack_distribution, validate_acp_evidence)
 from live_cli import verify_completed, verify_waiting
 import live_cli
 import live_check
@@ -60,6 +62,31 @@ class EndpointTests(unittest.TestCase):
         with patch.dict(os.environ, {'OMEGA_API_KEY': 'secret'}, clear=True):
             self.assertNotIn('OMEGA_API_KEY', live_environment(Path('/tmp/fresh-target')))
             self.assertEqual(live_environment(Path('/tmp/fresh-target'), include_api_key=True)['OMEGA_API_KEY'], 'secret')
+
+    def test_invalid_or_ambiguous_profiles_never_launch_a_command(self):
+        profile = {'endpoint': 'https://example.org', 'model': 'test', 'provider_label': 'test 1',
+                   'key_env': 'TEST_AUTH'}
+        variants = [{}, [], {'new': profile}, {'chat': None},
+                    {'chat': profile, 'responses': profile | {'endpoint': 'https://example.net'}}]
+        for changes in [{'key_env': 'invalid-name'}, {'key_env': None}, {'model': '-f'}, {'model': 2},
+                        {'endpoint': 'http://localhost:1'}, {'endpoint': 'https://user:password@example.test'},
+                        {'provider_label': 'wrong\nlabel'}, {'api_key': 'password'}]:
+            variants.append({'chat': profile | changes})
+        for field in profile:
+            variants.append({'chat': {key: value for key, value in profile.items() if key != field}})
+        with tempfile.TemporaryDirectory() as root, patch('live_check.run_stage') as execute:
+            path = Path(root) / 'providers.json'
+            for data in [json.dumps(value) for value in variants] + [
+                    '{"chat":{},"chat":{}}', '{"chat":{"model":"one","model":"two"}}', 'not json']:
+                with self.subTest(data=data), self.assertRaises(ValueError):
+                    path.write_text(data)
+                    load_providers(path)
+            write_json(path, {'gemini': profile})
+            for extra in [[], ['--provider-label', 'test'], ['--endpoint', 'http://localhost:1'], ['--model', 'test']]:
+                with self.subTest(extra=extra), patch.dict(os.environ, {'TEST_AUTH': ''}, clear=True), \
+                        patch('sys.stderr', new=io.StringIO()), self.assertRaises(SystemExit):
+                    live_check.main(['--dist', root, '--providers', str(path), '--enable-live', *extra])
+            execute.assert_not_called()
 
 
 class DistributionTests(unittest.TestCase):
@@ -133,8 +160,8 @@ class DistributionTests(unittest.TestCase):
 
     def test_live_failure_preserves_exit_and_leaves_later_stages_unverified(self):
         output = self.root / 'failed-run'
-        versions = {'cargo_version': 'cargo 1.98.1 (test)', 'rustc_version': 'rustc 1.98.1 (test)',
-                    'python_version': 'Python 3.15.2'}
+        versions = {'cargo_version': 'cargo 1.100.1 (test)', 'rustc_version': 'rustc 1.100.1 (test)',
+                    'python_version': 'Python 3.13.16'}
 
         def execute(name, command, cwd, environment, timeout, log):
             if name in versions:
@@ -143,8 +170,8 @@ class DistributionTests(unittest.TestCase):
             return {'status': 'failed', 'exit_code': 124, 'timed_out': True}
 
         with patch('live_check.run_stage', side_effect=execute), \
-                patch('live_check.platform.system', return_value='Darwin'), \
-                patch('live_check.platform.machine', return_value='arm64'):
+                patch('live_check.platform.system', return_value='Linux'), \
+                patch('live_check.platform.machine', return_value='x86_64'):
             code = live_check.main(['--dist', str(self.dist), '--output', str(output),
                                     '--enable-live', '--model', 'test-model', '--provider-label', 'test-only'])
         self.assertEqual(code, 124)
@@ -160,6 +187,110 @@ class DistributionTests(unittest.TestCase):
         for status in ['blocked', 'unverified', 'failed']:
             selected = stages | {'acp_external': {'status': status}}
             self.assertEqual(live_check.technical_status(selected), 'failed' if status == 'failed' else 'blocked')
+        del stages['sdk_gemini_replay']
+        self.assertEqual(live_check.technical_status(stages), 'blocked')
+
+    def simulate(self, output, arguments, acp, credentials):
+        versions = self.report['environment']['tools']
+        calls = {}
+
+        def execute(name, command, cwd, environment, timeout, log):
+            calls[name] = command, environment
+            if name.endswith('_version'):
+                log.write_text(versions[name.removesuffix('_version')])
+            elif name.startswith('sdk_') and name.endswith(('_first', '_replay')):
+                replay = name.endswith('_replay')
+                write_json(log, {'status': 'passed', 'model_requests': 0 if replay else 2,
+                                 'tool_calls': 1, 'protocol': command[4], 'replay': replay})
+            elif name.startswith('cli_'):
+                write_json(log, {scenario: {'status': 'passed', 'tool_calls': int(scenario != 'deny'),
+                                           'replay_events_unchanged': True} for scenario in ['lookup', 'allow', 'deny']})
+            return {'status': 'passed', 'exit_code': 0, 'timed_out': False, 'command': command}
+
+        with patch('live_check.run_stage', side_effect=execute), \
+                patch('live_check.platform.system', return_value='Linux'), \
+                patch('live_check.platform.machine', return_value='x86_64'), \
+                patch('live_check.collect_artifacts', return_value={'omega-live-host': {'path': '/sdk'}}), \
+                patch('live_check.validate_acp_evidence', return_value={'status': acp}), \
+                patch.dict(os.environ, credentials):
+            code = live_check.main(['--dist', str(self.dist), '--output', str(output), '--enable-live', *arguments])
+        report = json.loads((output / 'report.json').read_text())
+        self.assertEqual((code, report['technical_status']), (0, 'passed') if acp == 'passed' and
+                         not report['missing_protocols'] else (2, 'blocked'))
+        self.assertFalse(report['publication_ready'])
+        self.assertEqual(len(report['stages']), 26)
+        return report, calls
+
+    def test_matrix_isolates_credentials_and_requires_independent_editor_evidence(self):
+        profiles = {name: {'endpoint': f'https://{name}.example.org/v1', 'model': f'model-{name}',
+                           'provider_label': f'{name} version 1', 'key_env': f'TEST_{name.upper()}'}
+                    for name in ['gemini', 'responses', 'chat', 'messages']}
+        profiles['chat']['endpoint'] = 'http://localhost:9000'
+        del profiles['chat']['key_env']
+        credentials = {p['key_env']: f'{name}-test-secret' for name, p in profiles.items() if 'key_env' in p}
+        credentials['OMEGA_API_KEY'] = 'unrelated-test-secret'
+        path = self.root / 'providers.json'
+        write_json(path, profiles)
+        for evidence in ['blocked', 'passed']:
+            output = self.root / evidence
+            report, calls = self.simulate(output, ['--providers', str(path)], evidence, credentials)
+            self.assertEqual(report['missing_protocols'], [])
+            self.assertEqual(report['stages']['acp_external']['status'], evidence)
+            handoff = json.loads((output / 'acp-config.json').read_text())
+            self.assertEqual(handoff['args'][-2:], ['--protocol', 'gemini'])
+            self.assertEqual(handoff['environment'], {})
+            for secret in credentials.values():
+                self.assertNotIn(secret, json.dumps([report, handoff]))
+            expected_keys = {}
+            for name in PROTOCOLS:
+                profile = profiles[name]
+                self.assertEqual(report['providers'][name]['provider_label'], profile['provider_label'])
+                first = f'sdk_{name}_first'
+                replay = f'sdk_{name}_replay'
+                cli = f'cli_{name}'
+                self.assertEqual(calls[first][0], calls[replay][0])
+                self.assertEqual(calls[first][0][2:5], [profile['endpoint'], profile['model'], name])
+                self.assertEqual(report['stages'][replay]['measurements']['model_requests'], 0)
+                command = calls[cli][0]
+                for option in ['endpoint', 'model', 'protocol']:
+                    self.assertEqual(command[command.index('--' + option) + 1],
+                                     name if option == 'protocol' else profile[option])
+                for stage in [first, replay, cli]:
+                    expected_keys[stage] = credentials.get(profile.get('key_env'))
+            for name, (_, env) in calls.items():
+                self.assertFalse(set(credentials).difference({'OMEGA_API_KEY'}).intersection(env))
+                self.assertEqual(env.get('OMEGA_API_KEY'), expected_keys.get(name))
+
+    def test_legacy_chat_and_messages_cannot_certify_other_protocols(self):
+        report, calls = self.simulate(self.root / 'legacy', [
+            '--endpoint', 'https://legacy.example/v1', '--model', 'legacy', '--provider-label', 'two protocols',
+        ], 'passed', {'OMEGA_API_KEY': 'legacy-key'})
+        self.assertEqual(report['missing_protocols'], ['responses', 'gemini'])
+        self.assertEqual(calls['cli_messages'][1]['OMEGA_API_KEY'], 'legacy-key')
+        for protocol in report['missing_protocols']:
+            for name in [f'sdk_{protocol}_first', f'sdk_{protocol}_replay', f'cli_{protocol}']:
+                self.assertNotIn(name, calls)
+                self.assertEqual(report['stages'][name]['status'], 'unverified')
+
+    def test_unconfigured_credential_is_allowed_for_dry_handoff_only(self):
+        output = self.root / 'dry-provider'
+        path = self.root / 'providers.json'
+        write_json(path, {'responses': {'endpoint': 'https://provider.example', 'model': 'test',
+                                       'provider_label': 'test v1', 'key_env': 'UNSET_TEST_AUTH'}})
+        with patch('live_check.run_stage') as execute, patch.dict(os.environ, {}, clear=True):
+            code = live_check.main(['--dist', str(self.dist), '--output', str(output), '--providers', str(path)])
+        self.assertEqual(code, 2)
+        execute.assert_not_called()
+        config = json.loads((output / 'acp-config.json').read_text())
+        self.assertEqual(config['args'][-2:], ['--protocol', 'responses'])
+        self.assertNotIn('UNSET_TEST_AUTH', json.dumps(config))
+
+    def test_rerunning_a_fresh_session_cannot_pass_the_replay_check(self):
+        summary = self.root / 'sdk.log'
+        write_json(summary, {'protocol': 'gemini', 'status': 'passed', 'replay': False,
+                             'model_requests': 2, 'tool_calls': 1})
+        with self.assertRaises(ValueError):
+            live_check.verify_measurements('sdk_gemini_replay', summary)
 
 
 class ManualEvidenceTests(unittest.TestCase):
@@ -371,6 +502,41 @@ class CliTranscriptTests(unittest.TestCase):
                                                      root / 'work/timeout.json')
             self.assertTrue(result['timed_out'])
             self.assertEqual(result['timeout_scope'], 'inner-cli')
+
+    def test_each_protocol_reaches_cli_with_https_and_redacts_error_logs(self):
+        for protocol in PROTOCOLS:
+            endpoint = 'https://provider.example/v1'
+            key = 'synthetic-secret'
+            expired = subprocess.TimeoutExpired(['test-cli'], 1, output=b'data', stderr=key.encode())
+            with self.subTest(protocol=protocol), tempfile.TemporaryDirectory() as temporary, \
+                    patch.dict(os.environ, {'OMEGA_API_KEY': key}), \
+                    patch('live_cli.subprocess.run', side_effect=expired) as run:
+                work = Path(temporary) / 'work'
+                with self.assertRaises(SystemExit):
+                    live_cli.accept_cli(Path('/test-cli'), Path('/source'), endpoint, 'test-model',
+                                        protocol, work, 1)
+                argv = run.call_args.args[0]
+                self.assertEqual(argv[argv.index('--protocol') + 1], protocol)
+                self.assertEqual(argv[argv.index('--endpoint') + 1], endpoint)
+                self.assertNotIn(key, ' '.join(argv))
+                self.assertEqual((work / 'lookup/pending.stderr').read_text(), '[redacted]')
+
+    def test_provider_key_redaction_survives_the_approval_ticket(self):
+        key = 'synthetic-provider-secret'
+        pending = self.events()[:2]
+        call = pending[1]['Assistant']['calls'][0]
+        call['name'] = 'remote__lookup'
+        ticket = {'key': 'approval-ticket', 'principal': 'local', 'call': call}
+        results = [subprocess.CompletedProcess([], 20, '\n'.join(map(json.dumps, pending)), json.dumps(ticket)),
+                   subprocess.CompletedProcess([], 1, '', f'Error: {key}')]
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'OMEGA_API_KEY': key}), \
+                patch('live_cli.subprocess.run', side_effect=results) as run:
+            work = Path(temporary) / 'work'
+            with self.assertRaisesRegex(ValueError, 'CLI decision did not complete'):
+                live_cli.accept_cli(Path('/test-cli'), Path('/source'), 'https://example.org', 'test-model',
+                                    'responses', work, 1)
+            self.assertEqual(run.call_args.args[0][-2:], ['--approve', 'approval-ticket'])
+            self.assertEqual((work / 'lookup/decision.stderr').read_text(), 'Error: [redacted]')
 
 
 if __name__ == '__main__':

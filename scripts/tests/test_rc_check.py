@@ -214,7 +214,7 @@ class DriverTests(unittest.TestCase):
                 self.assertEqual(environment['CARGO_NET_OFFLINE'], 'true')
                 contents = 'fixture tool version\n'
                 if name in ['build', 'sdk_build']:
-                    names = ['omega', 'omega-acp'] if name == 'build' else ['omega-rc-host']
+                    names = ['omega', 'omega-acp', 'omega-tui', 'omega-evals'] if name == 'build' else ['omega-rc-host']
                     entries = []
                     for binary in names:
                         artifact = output / 'build/release' / binary
@@ -243,7 +243,7 @@ class DriverTests(unittest.TestCase):
             self.assertEqual(calls['cli'][2]['OMEGA_TEST_CLI_BIN'], str(output / 'artifacts/omega'))
             self.assertEqual(calls['acp'][2]['OMEGA_TEST_ACP_BIN'], str(output / 'artifacts/omega-acp'))
             self.assertEqual(calls['sdk_first'][0], calls['sdk_replay'][0])
-            self.assertEqual(set(report['artifacts']), {'omega', 'omega-acp', 'omega-rc-host'})
+            self.assertEqual(set(report['artifacts']), {'omega', 'omega-acp', 'omega-tui', 'omega-evals', 'omega-rc-host'})
 
     def test_existing_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as folder:

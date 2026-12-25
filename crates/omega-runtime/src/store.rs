@@ -104,6 +104,11 @@ impl Phase {
 pub struct Record {
     pub command: String,
     pub events: Vec<Event>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::content::RecordedContent::is_empty"
+    )]
+    pub(crate) content: crate::content::RecordedContent,
     pub phase: Phase,
     pub cancelled: bool,
     pub config: String,
@@ -117,6 +122,8 @@ pub struct Record {
     pub(crate) joining: Option<Outcome>,
     #[serde(default)]
     context_report: Option<crate::ContextReport>,
+    #[serde(default)]
+    pub(crate) control: crate::control::Control,
     #[serde(default)]
     decisions: HashMap<String, (String, bool)>,
 }
@@ -238,6 +245,100 @@ impl RecoveryState {
 }
 
 impl Session {
+    /// Copy completed dialogue only. A branch never inherits a live ticket,
+    /// permission, pending input, subtask, model budget or original run ID.
+    pub fn branch(mut self, through: &str) -> Result<Self, Error> {
+        self.validate()?;
+        let end = self
+            .runs
+            .iter()
+            .position(|r| r.command == through)
+            .ok_or(Error::Stale)?;
+        self.runs.truncate(end + 1);
+        if !matches!(
+            self.runs[end].events.last(),
+            Some(Event::Ended(Outcome::Completed(_)))
+        ) {
+            return Err(Error::Busy);
+        }
+        self.runs
+            .retain(|r| matches!(r.events.last(), Some(Event::Ended(Outcome::Completed(_)))));
+        for r in &mut self.runs {
+            if r.has_unresolved_effect() || r.active_children() != 0 || r.phase != Phase::Ready {
+                return Err(Error::Busy);
+            }
+            r.config.clear();
+            r.decisions.clear();
+            r.children.clear();
+            r.joining = None;
+            r.context_report = None;
+            let mut inputs = std::mem::take(&mut r.control.inputs);
+            inputs.retain(|q| q.delivered_at.is_some());
+            for input in &mut inputs {
+                input.id = uuid::Uuid::new_v4().simple().to_string();
+            }
+            r.control = crate::control::Control {
+                inputs,
+                ..Default::default()
+            };
+            r.lifecycle.clear();
+            r.initialize_lifecycle()?;
+        }
+        self.revision = 1;
+        Ok(self)
+    }
+
+    /// Resolve an uncertain effect from an offline operator's verified snapshot.
+    /// The host must authorize the operator and compare their saved evidence
+    /// before calling. No tool, model, or extension is invoked. Commit the
+    /// returned revision with the store's compare-and-swap.
+    pub fn resolve_effect(
+        &mut self,
+        revision: i64,
+        ticket: &Ticket,
+        principal: &str,
+        output: Result<Value, String>,
+    ) -> Result<(), Error> {
+        self.validate()?;
+        if revision != self.revision {
+            return Err(Error::Conflict);
+        }
+        let next = self.revision.checked_add(1).ok_or(Error::Storage)?;
+        let record = self.runs.last_mut().ok_or(Error::Stale)?;
+        let (Phase::Executing(saved) | Phase::Reconcile(saved)) = &record.phase else {
+            return Err(Error::Stale);
+        };
+        if ticket != saved
+            || ticket.replay_safe
+            || ticket.principal != principal
+            || record.cancelled
+            || !record.children.is_empty()
+            || record.joining.is_some()
+            || omega_core::State::replay(&record.events)
+                .map_err(|_| Error::Storage)?
+                .pending()
+                != Some(&ticket.call)
+            || matches!(record.events.last(), Some(Event::Ended(_)))
+        {
+            return Err(Error::Stale);
+        }
+        if record.lifecycle.is_empty() {
+            record.initialize_lifecycle()?;
+        }
+        if matches!(record.phase, Phase::Executing(_)) {
+            record.phase = Phase::Reconcile(ticket.clone());
+            record.record_phase();
+        }
+        let ok = output.is_ok();
+        record.reconcile(&ticket.key, principal, output)?;
+        record.lifecycle.push(RuntimeEvent::ToolCompleted {
+            call_id: ticket.call.id.clone(),
+            ok,
+        });
+        self.revision = next;
+        Ok(())
+    }
+
     /// Validate the complete stored history without classifying its recovery state.
     pub fn validate(&self) -> Result<(), Error> {
         validate_records(self.revision, &self.runs, false)
@@ -296,6 +397,7 @@ fn validate_records(revision: i64, runs: &[Record], has_more: bool) -> Result<()
             || !commands.insert(&record.command)
             || ((has_more || index + 1 < runs.len())
                 && !matches!(record.events.last(), Some(Event::Ended(_))))
+            || !record.content.validate(&record.events)
             || omega_core::State::replay(&record.events).is_err()
         {
             return Err(Error::Storage);
@@ -322,6 +424,24 @@ impl SessionPage {
 pub trait RunStore: Send + Sync {
     fn load(&self, session: &str) -> Result<Session, Error>;
     fn commit(&self, session: &str, next: &Session) -> Result<(), Error>;
+
+    /// Load a validated suffix ending at the head, or a full snapshot when
+    /// replaying an older command. The offset counts omitted commands.
+    fn load_for(
+        &self,
+        session: &str,
+        _command: &str,
+        _prior: usize,
+    ) -> Result<(usize, Session), Error> {
+        Ok((0, self.load(session)?))
+    }
+    /// Commit only the last record of a suffix returned by load_for.
+    fn commit_suffix(&self, session: &str, offset: usize, next: &Session) -> Result<(), Error> {
+        if offset != 0 {
+            return Err(Error::Storage);
+        }
+        self.commit_latest(session, next)
+    }
 
     /// Read at most `limit` command records beginning at `offset`.
     fn page(&self, session: &str, offset: usize, limit: usize) -> Result<SessionPage, Error> {
@@ -409,7 +529,27 @@ pub(crate) fn now() -> u64 {
         .as_secs()
 }
 
+pub(crate) struct RunConfig {
+    pub current: String,
+    pub legacy: Option<String>,
+    pub input_blocks: Vec<crate::InputBlock>,
+}
+impl RunConfig {
+    pub(crate) fn accepts(&self, stored: &str) -> bool {
+        self.current == stored || self.legacy.as_deref() == Some(stored)
+    }
+}
+impl From<&str> for RunConfig {
+    fn from(s: &str) -> Self {
+        Self {
+            current: s.to_owned(),
+            legacy: None,
+            input_blocks: vec![],
+        }
+    }
+}
 struct Journal {
+    offset: usize,
     session: Session,
     error: Option<Error>,
 }
@@ -433,24 +573,36 @@ impl RunHandle {
         key: &str,
         input: &str,
         command: &str,
-        config: String,
+        config: RunConfig,
         scope: crate::subtasks::Scope,
         cancel: CancellationToken,
     ) -> Result<(Self, bool), Error> {
-        let mut session = store.load(key)?;
+        let window = scope.owner.upgrade().and_then(|d| d.config.history_window);
+        let (offset, mut session) = match window {
+            Some(n) => store.load_for(key, command, n)?,
+            None => (0, store.load(key)?),
+        };
         session.recovery_state()?;
         if let Some(index) = session.runs.iter().position(|run| run.command == command) {
             let record = &session.runs[index];
-            if record.events.first() != Some(&Event::Started(input.into())) {
+            if record.events.first() != Some(&Event::Started(input.into()))
+                || record.content.input != config.input_blocks
+            {
                 return Err(Error::CommandConflict);
             }
-            if !matches!(record.events.last(), Some(Event::Ended(_))) && record.config != config {
+            if !matches!(record.events.last(), Some(Event::Ended(_)))
+                && !config.accepts(&record.config)
+            {
                 return Err(Error::Configuration);
             }
             if record.lifecycle.is_empty() {
                 session.runs[index].initialize_lifecycle()?;
                 session.revision = session.revision.checked_add(1).ok_or(Error::Storage)?;
-                store.commit(key, &session)?;
+                if offset == 0 {
+                    store.commit(key, &session)?;
+                } else {
+                    store.commit_suffix(key, offset, &session)?;
+                }
             }
             session.runs.truncate(index + 1);
         } else {
@@ -464,20 +616,25 @@ impl RunHandle {
             let mut record = Record {
                 command: command.into(),
                 events: vec![Event::Started(input.into())],
+                content: crate::content::RecordedContent {
+                    input: config.input_blocks,
+                    ..Default::default()
+                },
                 phase: Phase::Ready,
                 cancelled: false,
-                config,
+                config: config.current,
                 limits: scope.limits,
                 lifecycle: Vec::new(),
                 children: Default::default(),
                 joining: None,
                 context_report: None,
+                control: Default::default(),
                 decisions: HashMap::new(),
             };
             record.initialize_lifecycle()?;
             session.runs.push(record);
             session.revision = session.revision.checked_add(1).ok_or(Error::Storage)?;
-            store.commit_latest(key, &session)?;
+            store.commit_suffix(key, offset, &session)?;
         }
         let record = session.runs.last().ok_or(Error::Storage)?;
         let active = !matches!(record.events.last(), Some(Event::Ended(_)));
@@ -502,6 +659,7 @@ impl RunHandle {
             event_stream,
             previews: EventStream::new(256),
             journal: Mutex::new(Journal {
+                offset,
                 session,
                 error: None,
             }),
@@ -539,18 +697,19 @@ impl RunHandle {
         let committed = record.lifecycle[cursor..].to_vec();
         let size = record.events.len();
         let terminal = matches!(record.events.last(), Some(Event::Ended(_)));
+        let offset = journal.offset;
         let next = &mut journal.session;
         next.revision = next.revision.checked_add(1).ok_or(Error::Storage)?;
         let previous = std::mem::replace(next.runs.last_mut().ok_or(Error::Storage)?, record);
-        let result = self.0.store.commit_latest(&self.0.key, next);
+        let result = self.0.store.commit_suffix(&self.0.key, offset, next);
         let mut sequence = None;
         match &result {
             Ok(()) => {
                 if terminal {
                     next.retain_latest();
                 }
-                for event in committed {
-                    sequence = self.0.event_stream.push(event).ok();
+                for event in &committed {
+                    sequence = self.0.event_stream.push(event.clone()).ok();
                 }
             }
             Err(error) => {
@@ -568,6 +727,16 @@ impl RunHandle {
             self.0.event_stream.notify(sequence);
         }
         self.0.progress.send_replace(size);
+        if result.is_ok()
+            && let Some(owner) = self.0.scope.owner.upgrade()
+            && let Some(observer) = &owner.config.observer
+        {
+            for event in committed {
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    observer(self.run_id(), &event)
+                }));
+            }
+        }
         result
     }
     pub fn phase(&self) -> Result<Phase, Error> {
@@ -615,19 +784,81 @@ impl RunHandle {
     pub fn preview_stream(&self) -> EventStream {
         self.0.previews.reader()
     }
+    pub(crate) fn preview_writer(&self) -> EventStream {
+        self.0.previews.clone()
+    }
     pub(crate) fn preview(&self, event: RuntimeEvent) {
         let _ = self.0.previews.publish(event);
     }
     pub fn context_report(&self) -> Result<Option<crate::ContextReport>, Error> {
         self.read(|run| run.context_report.clone())
     }
-    pub(crate) fn start_model(&self, report: crate::ContextReport) -> Result<(), Error> {
+    /// Use the most recent successful measurement with the same configuration.
+    /// Never shrink the baseline estimate on an unexpectedly small reply.
+    pub(crate) fn input_calibration(&self) -> Result<usize, Error> {
+        let journal = self.0.journal.lock().map_err(|_| Error::Storage)?;
+        let runs = &journal.session.runs;
+        let current = runs.last().ok_or(Error::Storage)?;
+        Ok(runs
+            .iter()
+            .rev()
+            .filter(|r| r.config == current.config)
+            .find_map(|r| {
+                let last = r.control.reports.last()?;
+                let estimated = r.control.tokens.as_ref()?.estimated_input;
+                if estimated == 0 || last.usage.input == 0 || last.error.is_some() {
+                    return None;
+                }
+                let scale = r.control.calibration.max(1000);
+                Some(
+                    (last.usage.input as usize)
+                        .saturating_mul(scale)
+                        .div_ceil(estimated)
+                        .clamp(1000, 2000),
+                )
+            })
+            .unwrap_or(1000))
+    }
+    pub(crate) fn compaction_state(
+        &self,
+    ) -> Result<(bool, Option<crate::token_budget::Summary>), Error> {
+        let journal = self.0.journal.lock().map_err(|_| Error::Storage)?;
+        let runs = &journal.session.runs;
+        let current = runs.last().ok_or(Error::Storage)?;
+        let summary = runs.iter().rev().find_map(|r| r.control.summary.clone());
+        Ok((current.control.compact, summary))
+    }
+    pub(crate) fn start_model(
+        &self,
+        report: crate::ContextReport,
+        input: Option<&crate::QueuedInput>,
+        tokens: Option<crate::token_budget::Selection>,
+    ) -> Result<(), Error> {
+        let scale = if tokens.is_some() {
+            self.input_calibration()?
+        } else {
+            1000
+        };
         self.change(|run| {
             if run.cancelled || self.0.cancel.is_cancelled() {
                 return Err(Error::Stale);
             }
             if run.remaining(self.0.scope.limits).0 == 0 {
                 return Err(Error::SubtaskBudget);
+            }
+            if let Some(input) = input {
+                if !run.control.inputs.contains(input) {
+                    return Err(Error::Stale);
+                }
+                run.control.in_flight = Some(input.id.clone());
+            }
+            if let Some(tokens) = tokens {
+                run.control.calibration = scale;
+                run.control.tokens = Some(tokens.report);
+                if let Some(summary) = tokens.summary {
+                    run.control.summary = Some(summary);
+                }
+                run.control.compact = false;
             }
             if report.dropped_events > 0 {
                 run.lifecycle.push(RuntimeEvent::ContextTrimmed {
@@ -718,14 +949,29 @@ impl RunHandle {
             progress.changed().await.map_err(|_| Error::Storage)?;
         }
     }
-    pub(crate) fn previous(&self) -> Vec<Event> {
+    pub(crate) fn previous(&self, content: &mut crate::ContentHistory) -> Vec<Event> {
         let journal = self.0.journal.lock().unwrap();
         let runs = &journal.session.runs;
-        runs[..runs.len() - 1]
+        let mut events = Vec::new();
+        for record in runs[..runs.len() - 1]
             .iter()
+            .skip(
+                runs.len().saturating_sub(1).saturating_sub(
+                    self.0
+                        .scope
+                        .owner
+                        .upgrade()
+                        .and_then(|d| d.config.history_window)
+                        .unwrap_or(usize::MAX),
+                ),
+            )
             .filter(|run| matches!(run.events.last(), Some(Event::Ended(Outcome::Completed(_)))))
-            .flat_map(|run| run.events[..run.events.len() - 1].iter().cloned())
-            .collect()
+        {
+            content.extend(record, events.len());
+            events.extend(record.projected());
+        }
+        content.extend(runs.last().unwrap(), events.len());
+        events
     }
     pub(crate) fn token(&self) -> CancellationToken {
         self.0.cancel.child_token()
@@ -743,7 +989,12 @@ impl RunHandle {
             Ok(())
         })
     }
-    pub(crate) fn append(&self, event: Event) -> Result<(), Error> {
+    pub(crate) fn append(
+        &self,
+        event: Event,
+        reports: Vec<crate::ModelReport>,
+        reply_content: Option<crate::ReplyContent>,
+    ) -> Result<(), Error> {
         self.change(|run| {
             if run.cancelled || self.0.cancel.is_cancelled() {
                 return Err(Error::Stale);
@@ -753,36 +1004,81 @@ impl RunHandle {
             {
                 return Err(Error::SubtaskBudget);
             }
+            if matches!(event, Event::Assistant(_))
+                && let Some(id) = run.control.in_flight.take()
+            {
+                let input = run
+                    .control
+                    .inputs
+                    .iter_mut()
+                    .find(|q| q.id == id)
+                    .ok_or(Error::Storage)?;
+                input.delivered_at = Some(run.events.len());
+            }
+            if let Some(content) = reply_content {
+                run.content.replies.insert(run.events.len(), content);
+            }
+            run.control.retried = false;
+            run.control.reports.extend(reports);
             run.events.push(event);
             run.phase = Phase::Ready;
             Ok(())
         })
     }
-    pub(crate) async fn finish(&self, outcome: Outcome) {
+    pub(crate) async fn finish(&self, outcome: Outcome) -> bool {
         let mut updates = self.subscribe();
         loop {
             let mut waiting = false;
+            let mut resume = false;
             let result = self.change(|run| {
                 let result = if run.cancelled || self.0.cancel.is_cancelled() {
                     Outcome::Cancelled
                 } else {
                     outcome.clone()
                 };
+                if matches!(result, Outcome::Completed(_))
+                    && run.active_children() == 0
+                    && self
+                        .0
+                        .scope
+                        .owner
+                        .upgrade()
+                        .is_some_and(|d| d.config.child_feedback)
+                {
+                    run.submit_results();
+                }
+                // Close the admission race: a message accepted between decide
+                // and this commit must be serviced, not left on a terminal run.
+                if matches!(result, Outcome::Completed(_))
+                    && (run.next_input(true).is_some() || run.control.waiting.is_some())
+                {
+                    resume = true;
+                    run.joining = None;
+                    return Ok(());
+                }
                 waiting = run.active_children() != 0;
                 if waiting {
                     run.joining = Some(result);
                 } else {
                     run.joining = None;
+                    run.control.in_flight = None;
+                    run.control.parallel.clear();
+                    run.control.waiting = None;
+                    for input in &mut run.control.inputs {
+                        if input.delivered_at.is_none() {
+                            input.withdrawn = true;
+                        }
+                    }
                     run.events.push(Event::Ended(result));
                 }
                 Ok(())
             });
             if result.is_err() || !waiting {
-                return;
+                return result.is_ok() && resume;
             }
             while matches!(self.read(Record::active_children), Ok(count) if count > 0) {
                 if updates.changed().await.is_err() {
-                    return;
+                    return false;
                 }
             }
         }
