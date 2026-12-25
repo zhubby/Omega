@@ -1,18 +1,18 @@
 # Omega
 
 <p align="center">
-  <img src="../assets/omega-256.png" width="128" height="128" alt="Omega logo">
+  <img src="assets/omega-256.png" width="128" height="128" alt="Omega logo">
 </p>
 
 <p align="center"><strong>A Rust runtime for AI agents built on Tokio.</strong></p>
 
 Omega runs the loop between a model and your tools. Hosts provide the model, tools, policy, context builder, and storage. The runtime records commands before execution, preserves approval decisions, and keeps uncertain external effects available for reconciliation.
 
-This book is the maintained entry point for using and operating Omega. The repository [README](https://github.com/zhubby/Omega/blob/main/README.md) remains the concise project overview. Chinese milestone records and design history remain linked from the reference chapters.
+Start with [Getting Started](guide/getting-started.md) to run a minimal Rust host offline. For terminal workflows, see [CLI and MCP](guide/cli-and-mcp.md) and [model login](guide/model-login.md). Read [Recovery and Safety](guide/recovery.md) before enabling tools with external effects.
 
 ## v1.14.0 at a glance
 
-See the [integration guide](roadmap-1.14.md) for model profiles, project rules, terminal sessions, MCP discovery, upgrades and verification.
+See the [integration guide](guide/roadmap-1.14.md) for model profiles, project rules, terminal sessions, MCP discovery and upgrades. The [download and verification instructions](distribution-acceptance.md#verify) cover the signed release packages.
 
 - Runtime handles and child-task caches use weak references for completed work.
 - SQLite v3 archives immutable completed commands and updates only the current record.
@@ -36,4 +36,4 @@ The local benchmark uses a simulated model, temporary SQLite storage, fixed 1 Ki
 
 ## Where to go next
 
-Start with [Getting Started](getting-started.md) for a minimal Rust host. Use the [CLI and MCP](cli-and-mcp.md) chapter for terminal workflows. Read [Recovery and Safety](recovery.md) before enabling tools with external effects.
+For the design behind these checks, see [Runtime Design](runtime-design.md) and [Storage and Compatibility](guide/storage.md). See [Development](guide/development.md) to build the workspace and this book.

@@ -106,7 +106,7 @@ SQLite 模式采用单进程独占执行，数据库事务内检查会话修订�
 - [x] **M21，交付范围冻结与分发包验收。** 从通过的 M20 快照生成源码与 Darwin arm64 CLI/ACP 演练包，绑定相对路径清单和身份；解包后使用全新 target 重跑源码门禁、独立 SDK 恢复及产物宿主测试。当时本机 17 阶段通过，公开分发、许可证、其他平台与真实供应商条件留待单独确认，见 [分发验收](distribution-acceptance.md)。
 - [x] **M22，真实宿主验收与封版准备。** 1.14.0 在 Linux x86_64 上完成四协议本地模型、真实 Neovim 客户端、R1 同模型对照和 R3 单架构交付的技术验收，见[验收说明](live-acceptance.md)。
 - [x] **M23，候选版本验收与 1.0.0 发布。** [1.0.0](https://github.com/zhubby/Omega/releases/tag/v1.0.0) 是早期的公开版本。1.14.0 的 Linux x86_64 支持范围、许可证、渠道、维护者确认和签名复核见[发布清单](release-approval-checklist.md)。
-- [x] **M0，验证依赖边界。** 在 `examples/provider_probe` 用本地响应夹具验证 Rig 对交错调用、断流、取消、用量和供应商附加数据的保真度。见[锁定版本与验证范围](../README.md#provider-compatibility)。
+- [x] **M0，验证依赖边界。** 在 `examples/provider_probe` 用本地响应夹具验证 Rig 对交错调用、断流、取消、用量和供应商附加数据的保真度。见[锁定版本与验证范围](https://github.com/zhubby/Omega/blob/main/README.md#provider-compatibility)。
 - [x] **M1，离线最小闭环。** 交付 `crates/omega-core`、`crates/omega-runtime`、`crates/omega` 和内存存储。脚本模型先查询订单再回答。验证两轮推理、一次工具执行、唯一终态和零网络访问。用属性测试验证重放不会调用模型或工具。
 - [x] **M2，审批与恢复。** 加入 `crates/omega-sqlite` 和 `tests/recovery.rs`。在每个提交边界终止子进程并重启。覆盖重复批准、过期、取消竞争、修订冲突、订阅补读和不可确认写入。内存与 SQLite 跑同一套存储契约。
 - [x] **M3，真实接入。** 交付 `crates/omega-rig`，使用两种模型协议运行同一工具场景。日常 CI 使用脱敏夹具，在线测试显式启用。增加受限工作区写入示例，验证更换执行后端无需改动循环，拒绝时后端调用数为零。

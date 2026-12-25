@@ -110,6 +110,7 @@ examples/live_host/Cargo.lock
 examples/live_host/src/main.rs
 scripts/rc-check.sh
 scripts/docs-check.sh
+scripts/docs_check.py
 scripts/rc_check.py
 scripts/rc_support.py
 scripts/dist-check.sh
@@ -126,6 +127,7 @@ scripts/live_cli.py
 scripts/live_mcp.py
 scripts/tests/test_live_check.py
 docs/live-acceptance.md
+docs/README.md
 docs/SUMMARY.md
 docs/assets/omega-256.png
 docs/theme/custom.css
@@ -133,7 +135,6 @@ docs/guide/acp.md
 docs/guide/cli-and-mcp.md
 docs/guide/context-skills-subtasks.md
 docs/guide/getting-started.md
-docs/guide/introduction.md
 docs/guide/plans.md
 docs/guide/recovery.md
 docs/guide/rust-sdk.md

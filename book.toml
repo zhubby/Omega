@@ -7,10 +7,11 @@ src = "docs"
 
 [build]
 build-dir = "target/book"
+create-missing = false
 
 [output.html]
 git-repository-url = "https://github.com/zhubby/Omega"
-edit-url-template = "https://github.com/zhubby/Omega/edit/main/docs/{path}"
+edit-url-template = "https://github.com/zhubby/Omega/edit/main/{path}"
 site-url = "/Omega/"
 preferred-dark-theme = "ayu"
 additional-css = ["docs/theme/custom.css"]
@@ -18,3 +19,6 @@ additional-css = ["docs/theme/custom.css"]
 [output.html.fold]
 enable = true
 level = 1
+
+[output.html.redirect]
+"guide/introduction.html" = "../index.html"

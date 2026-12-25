@@ -17,7 +17,7 @@
   <a href="#development">Development</a>
 </p>
 
-> Full usage and operations documentation is available in the [Omega mdBook](https://zhubby.github.io/Omega/).
+> Read the [Omega mdBook](https://zhubby.github.io/Omega/) or browse the [table of contents](docs/SUMMARY.md) in this repository.
 
 Cargo is configured to use the `rsproxy.cn` sparse mirror for crates.io dependencies. Override it with `CARGO_HOME` or a higher-precedence Cargo configuration when your network requires another registry.
 
@@ -387,7 +387,7 @@ A trusted SDK host with exclusive access can use `runtime.inspect_reconciliation
 
 ## Development
 
-The offline checks require Cargo, rustfmt, Clippy, Python 3, a POSIX shell, and cached dependencies. Tests use temporary directories, subprocesses, and loopback HTTP fixtures.
+The offline checks require Cargo, rustfmt, Clippy, Python 3.11 or later, a POSIX shell, and cached dependencies. Install [mdBook 0.4.52](docs/guide/development.md#build-and-preview-the-documentation) for the documentation check. Tests use temporary directories, subprocesses, and loopback HTTP fixtures.
 
 The repository `.cargo/config.toml` replaces the crates.io source with the `rsproxy.cn` sparse index for dependency fetching in mainland China. `Cargo.lock` still records the canonical crates.io package sources. The release and acceptance scripts run with `--offline` after dependencies have been fetched, so they do not require network access.
 
