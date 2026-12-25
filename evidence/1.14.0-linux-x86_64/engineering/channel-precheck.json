@@ -16,7 +16,7 @@
     "status": "accepted_by_maintainer",
     "target": "linux-x86_64"
   },
-  "checked_at": "2026-12-25T03:03:28.308579+00:00",
+  "checked_at": "2026-12-25T03:11:40.901318+00:00",
   "format": "omega-channel-precheck-v1",
   "packages": [
     {
@@ -31,7 +31,7 @@
     }
   ],
   "publication_ready": true,
-  "publication_status": "ready_for_upload",
+  "publication_status": "released",
   "signing_procedure_ok": true,
   "status": "passed",
   "target_ok": true

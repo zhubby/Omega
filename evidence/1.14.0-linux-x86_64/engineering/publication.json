@@ -1,0 +1,65 @@
+{
+  "assets": {
+    "SHA256SUMS": {
+      "bytes": 391,
+      "sha256": "f0d2aa7e46340f4adc6153c69b1e03e9ab5b5aad37fdce12dd1499d75291c05c"
+    },
+    "omega-1.14.0-linux-x86_64.release.sig.json": {
+      "bytes": 1219,
+      "sha256": "2857af94023fdcda9c539c4730cd9eee6855124af2be9860ecf65118bf1e7e37"
+    },
+    "omega-1.14.0-linux-x86_64.tar.gz": {
+      "bytes": 43354049,
+      "sha256": "a6b62c2acaf1edffa0c3e7f0b8b49f8c87ddfef6105aa7782359d174c083721c"
+    },
+    "omega-1.14.0-public.pem": {
+      "bytes": 625,
+      "sha256": "970e582581b5749d70dd13b3f9426c5a319d5bb67f0986b111bf5b08492aa343"
+    },
+    "omega-1.14.0-source.tar.gz": {
+      "bytes": 613667,
+      "sha256": "4f5f8e996f2d28518808261ff30e8eb8ab1802db76694e016280b7f07b3d1805"
+    }
+  },
+  "commit": "e427b00cc74acc391278c45504cd5e7ba81cccb1",
+  "draft": false,
+  "format": "omega-publication-v1",
+  "key_id": "sha256:17cf675a88337a52508b4474b63a06ede4eb9c0c28a3cc9224b5a99eaaff26b4",
+  "prerelease": false,
+  "published_at": "2026-12-25T03:08:50Z",
+  "release_id": 496868678,
+  "signature_verified": true,
+  "tag": "v1.14.0",
+  "tag_object": "9d2f0d5a8eef8dc108297410782c5cc66fee236e",
+  "url": "https://github.com/zhubby/Omega/releases/tag/v1.14.0",
+  "verification": {
+    "anonymous_browser_downloads": 5,
+    "github_asset_digests": "passed",
+    "latest_at_verification": true,
+    "offline_suite": {
+      "passed": 8,
+      "scenarios": [
+        "single",
+        "cross-file",
+        "large-file",
+        "project-rules",
+        "targeted-test",
+        "rejection",
+        "recovery",
+        "long-context"
+      ],
+      "total": 8
+    },
+    "offline_suite_trials_per_scenario": 1,
+    "program_versions": {
+      "omega": "omega-cli 1.14.0",
+      "omega-acp": "omega-acp 1.14.0",
+      "omega-evals": "omega-evals 1.14.0",
+      "omega-tui": "omega-tui 1.14.0"
+    },
+    "programs_match_rc": true,
+    "sha256sums": "passed",
+    "source_files_matching_tag": 227
+  },
+  "verified_at": "2026-12-25T03:11:10.633664+00:00"
+}

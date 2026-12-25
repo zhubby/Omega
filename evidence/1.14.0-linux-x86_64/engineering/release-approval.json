@@ -1,8 +1,6 @@
 {
   "approval_model": "personal_project_single_maintainer",
-  "blocking_reasons": [
-    "GitHub publication and download verification pending"
-  ],
+  "blocking_reasons": [],
   "candidate_status": "approved",
   "checks": {
     "clean_checkout": {
@@ -63,7 +61,7 @@
     }
   },
   "format": "omega-release-approval-checklist-v1",
-  "generated_at": "2026-12-25T03:03:28.313254+00:00",
+  "generated_at": "2026-12-25T03:11:40.907364+00:00",
   "generated_by": "Maintainer release record verified by scripts/approval_check.py",
   "maintainer_approval": {
     "approval_reference": "personal-project-maintainer-attestation-1.14.0",
@@ -77,8 +75,9 @@
     "status": "approved"
   },
   "product_version": "1.14.0",
-  "publication_ready": false,
-  "release_status": "approved_pending_publication",
+  "publication_evidence": "evidence/1.14.0-linux-x86_64/engineering/publication.json",
+  "publication_ready": true,
+  "release_status": "released",
   "target": {
     "label": "linux-x86_64",
     "machine": "x86_64",

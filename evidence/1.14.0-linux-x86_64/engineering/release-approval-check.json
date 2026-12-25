@@ -4,7 +4,7 @@
   "approval_model": "personal_project_single_maintainer",
   "candidate_approval": {},
   "candidate_status": "approved",
-  "checked_at": "2026-12-25T03:03:28.313654+00:00",
+  "checked_at": "2026-12-25T03:11:40.909086+00:00",
   "checks": {
     "clean_checkout": {
       "evidence": "evidence/1.14.0-linux-x86_64/engineering/clean-checkout-report.json",
@@ -77,8 +77,8 @@
   },
   "missing_or_pending": [],
   "publication_approval": {},
-  "publication_ready": false,
-  "release_status": "approved_pending_publication",
+  "publication_ready": true,
+  "release_status": "released",
   "signing_approval": {},
   "state_valid": true,
   "status": "passed",
