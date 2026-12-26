@@ -77,8 +77,8 @@ cargo test --offline --locked --workspace
 | SQLite 版本 | v1/v2 兼容读取、v3 分条归档和回滚、未知版本拒绝 | `crates/omega-sqlite/tests/release_compatibility.rs`、`hardening.rs` |
 | SQLite 恢复 | completed、resume、waiting、executing/reconcile 分类；损坏历史拒绝，逻辑行不变 | 同目录 `fixtures/release-snapshots.json` |
 | 崩溃与副作用 | 提交边界重启、已完成不重调模型、写入未确认必须核对 | `recovery.rs`、`coding_recovery.rs`、`subtasks.rs` |
-| ACP 初始化/错误 | 完整初始化字段、全部共享码表；真实进程的版本拒绝、解析错误及未知方法 | `apps/acp/tests/protocol_contract.rs`、`client.py` |
-| ACP 只读与恢复 | 状态、游标分页、子任务报告、客户端重连、写入核对 | `apps/acp/tests/stdio.rs` 驱动 `client.py` |
+| ACP 初始化/错误 | 完整初始化字段、全部共享码表；真实进程的版本拒绝、解析错误及未知方法 | `apps/cli/tests/protocol_contract.rs`、`client.py` |
+| ACP 只读与恢复 | 状态、游标分页、子任务报告、客户端重连、写入核对 | `apps/cli/tests/stdio.rs` 驱动 `client.py` |
 | CLI JSON | 技能列表单个数组（含空列表）、不泄漏正文、不创建数据库 | `apps/cli/tests/json_contract.rs` |
 | CLI 审批 | 退出码 20、审批重启、Skill 变化拒绝、已完成回放不重复工具调用 | `apps/cli/tests/host.rs` |
 | CLI 外部核对 | 退出码 21、无决策重启仍暂停、核对后继续、调用次数保持一次 | `apps/cli/tests/reconciliation_contract.rs` |

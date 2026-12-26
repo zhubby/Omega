@@ -128,6 +128,20 @@ def run_stage(name, command, cwd, environment, timeout, log):
     return result
 
 
+def check_omega(execute, source, binary):
+    """Exercise every entry point on the same copied or unpacked executable."""
+    binary = str(binary)
+    tests = ['cargo', 'test', '--offline', '--locked', '--manifest-path', str(source / 'Cargo.toml'),
+             '-p', 'omega-cli']
+    execute('cli', tests + ['--test', 'entrypoint', '--test', 'host', '--test', 'json_contract',
+                            '--test', 'reconciliation_contract', '--test', 'workflow'],
+            {'OMEGA_TEST_CLI_BIN': binary})
+    execute('acp', tests + ['--test', 'stdio', '--test', 'protocol_contract'],
+            {'OMEGA_TEST_ACP_BIN': binary})
+    execute('tui', [binary, 'tui', '--help'])
+    execute('evals', [binary, 'evals', '--trials', '1'])
+
+
 def collect_artifacts(log, names, target_directory, destination):
     found = {}
     for line in Path(log).read_text(errors='replace').splitlines():

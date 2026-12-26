@@ -10,7 +10,7 @@ import tempfile
 
 from dist_support import create_packages, load_policy, unpack_bundle, validate_rc, validate_tools
 from rc_check import CheckFailure, positive_timeout
-from rc_support import build_environment, collect_artifacts, run_stage, save_report
+from rc_support import build_environment, check_omega, collect_artifacts, run_stage, save_report
 
 
 STAGES = [
@@ -129,14 +129,7 @@ def main():
         sdk = report['validation_artifacts']['omega-rc-host']['path']
         execute('sdk_first', [sdk, str(work / 'sdk')])
         execute('sdk_replay', [sdk, str(work / 'sdk')])
-        tests = ['cargo', 'test', '--offline', '--locked', '--manifest-path', str(source / 'Cargo.toml')]
-        execute('cli', tests + ['-p', 'omega-cli', '--test', 'host', '--test', 'json_contract',
-                                '--test', 'reconciliation_contract', '--test', 'workflow'],
-                {'OMEGA_TEST_CLI_BIN': str(binaries / 'omega')})
-        execute('acp', tests + ['-p', 'omega-acp', '--test', 'stdio', '--test', 'protocol_contract'],
-                {'OMEGA_TEST_ACP_BIN': str(binaries / 'omega-acp')})
-        execute('tui', [str(binaries / 'omega-tui'), '--help'])
-        execute('evals', [str(binaries / 'omega-evals'), '--trials', '1'])
+        check_omega(execute, source, binaries / 'omega')
         report['status'] = 'passed'
         code = 0
     except CheckFailure as error:

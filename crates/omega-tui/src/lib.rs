@@ -24,8 +24,8 @@ enum Mode {
     Line,
 }
 #[derive(Parser)]
-#[command(version)]
-struct Options {
+#[command(name = "omega", version)]
+pub struct Options {
     #[arg(long, default_value = "omega.db")]
     db: PathBuf,
     #[arg(long, default_value = "terminal")]
@@ -582,9 +582,7 @@ impl Terminal {
     }
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> Result<()> {
-    let opts = Options::parse();
+pub async fn run(opts: Options) -> Result<()> {
     let store = Arc::new(SqliteStore::open(&opts.db)?);
     let extensions = opts
         .host

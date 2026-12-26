@@ -214,18 +214,15 @@ class DriverTests(unittest.TestCase):
                 self.assertEqual(environment['CARGO_NET_OFFLINE'], 'true')
                 contents = 'fixture tool version\n'
                 if name in ['build', 'sdk_build']:
-                    names = ['omega', 'omega-acp', 'omega-tui', 'omega-evals'] if name == 'build' else ['omega-rc-host']
-                    entries = []
-                    for binary in names:
-                        artifact = output / 'build/release' / binary
-                        artifact.parent.mkdir(parents=True, exist_ok=True)
-                        artifact.write_text('#!/bin/sh\nexit 0\n')
-                        artifact.chmod(0o755)
-                        entries.append(json.dumps({
-                            'reason': 'compiler-artifact', 'executable': str(artifact),
-                            'target': {'name': binary, 'kind': ['bin']},
-                        }))
-                    contents = '\n'.join(entries)
+                    binary = 'omega' if name == 'build' else 'omega-rc-host'
+                    artifact = output / 'build/release' / binary
+                    artifact.parent.mkdir(parents=True, exist_ok=True)
+                    artifact.write_text('#!/bin/sh\nexit 0\n')
+                    artifact.chmod(0o755)
+                    contents = json.dumps({
+                        'reason': 'compiler-artifact', 'executable': str(artifact),
+                        'target': {'name': binary, 'kind': ['bin']},
+                    })
                 Path(log).write_text(contents)
                 return {'status': 'passed', 'exit_code': 0, 'log': str(log)}
 
@@ -240,10 +237,14 @@ class DriverTests(unittest.TestCase):
             self.assertTrue(all(stage['status'] == 'passed' for stage in report['stages'].values()))
             self.assertFalse(report['publication_ready'])
             self.assertTrue(report['unverified'])
-            self.assertEqual(calls['cli'][2]['OMEGA_TEST_CLI_BIN'], str(output / 'artifacts/omega'))
-            self.assertEqual(calls['acp'][2]['OMEGA_TEST_ACP_BIN'], str(output / 'artifacts/omega-acp'))
+            binary = str(output / 'artifacts/omega')
+            self.assertEqual(calls['cli'][2]['OMEGA_TEST_CLI_BIN'], binary)
+            self.assertEqual(calls['acp'][2]['OMEGA_TEST_ACP_BIN'], binary)
+            self.assertIn('omega-cli', calls['acp'][0])
+            self.assertEqual(calls['tui'][0], [binary, 'tui', '--help'])
+            self.assertEqual(calls['evals'][0], [binary, 'evals', '--trials', '1'])
             self.assertEqual(calls['sdk_first'][0], calls['sdk_replay'][0])
-            self.assertEqual(set(report['artifacts']), {'omega', 'omega-acp', 'omega-tui', 'omega-evals', 'omega-rc-host'})
+            self.assertEqual(set(report['artifacts']), {'omega', 'omega-rc-host'})
 
     def test_existing_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as folder:

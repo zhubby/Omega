@@ -112,7 +112,7 @@ class DistributionTests(unittest.TestCase):
         result = unpack_distribution(self.dist, self.root / 'unpacked')
         self.assertEqual(result['source_identity'], self.report['source_identity'])
         self.assertEqual((result['binaries'] / 'omega').read_text(), '#!/bin/sh\nexit 0\n')
-        self.assertEqual(result['acp_sha256'], fingerprint(result['binaries'] / 'omega-acp')['sha256'])
+        self.assertEqual(result['acp_sha256'], fingerprint(result['binaries'] / 'omega')['sha256'])
         self.assertEqual((result['source'] / 'README.md').read_text(), 'original SDK documentation\n')
 
     def test_failed_missing_or_contradictory_distribution_cannot_be_used(self):
@@ -152,8 +152,9 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(report['stages']['acp_external']['status'], 'blocked')
         self.assertEqual(report['stages']['sdk_chat_first']['status'], 'unverified')
         config = json.loads((output / 'acp-config.json').read_text())
-        self.assertEqual(Path(config['command']).name, 'omega-acp')
-        self.assertTrue(Path(config['command']).is_relative_to(output))
+        self.assertEqual(Path(config['command']), output / 'unpacked/binaries/bin/omega')
+        self.assertEqual(config['args'][0], 'acp')
+        self.assertEqual(config['acp_sha256'], fingerprint(config['command'])['sha256'])
         with patch('live_check.run_stage') as execute:
             self.assertEqual(live_check.main(['--dist', str(self.dist), '--output', str(output)]), 1)
         execute.assert_not_called()

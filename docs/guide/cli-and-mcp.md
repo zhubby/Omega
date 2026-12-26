@@ -1,10 +1,22 @@
 # CLI and MCP
 
-Build the CLI offline:
+## Choose a command
 
-```sh
-cargo build --locked --offline -p omega-cli
-```
+After [building Omega](getting-started.md), use `./target/debug/omega` from the repository root or `omega` from your PATH after installation.
+
+| Command | Behavior |
+| --- | --- |
+| `omega` or `omega tui` | Open the terminal. The default session is `terminal`. |
+| `omega --demo` | Echo input locally until `/quit`. |
+| `omega tui --tui-mode line` | Select line mode explicitly. Redirected input or output also selects line mode automatically. |
+| `omega --id query-1 "Hello"` | Run one prompt in the default session `local`. Reusing the ID with the same input reopens the stored command. |
+| `omega models` | Check [model profiles and login status](model-login.md). |
+| `omega acp` | Serve the [Agent Client Protocol](acp.md) on standard input and output. |
+| `omega evals --suite --trials 3` | Run eight offline scenarios three times each and print a JSON report. |
+
+Use `omega --help` to list commands and `omega tui --help`, `omega acp --help` or `omega evals --help` for mode-specific options.
+
+## Manage saved sessions
 
 A completed command can be replayed without a model, skills directory, or MCP server.
 

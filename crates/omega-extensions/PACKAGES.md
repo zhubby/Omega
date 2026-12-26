@@ -42,7 +42,7 @@ python3 -B scripts/extension_packages.py --prefix "$prefix" inspect "$pkg"
 python3 -B scripts/extension_packages.py --prefix "$prefix" install "$pkg" --sha256 "$REVIEWED_SHA256"
 python3 -B scripts/extension_packages.py --prefix "$prefix" verify
 python3 -B scripts/extension_packages.py --prefix "$prefix" list
-omega-tui --demo --extensions "$prefix/current/extensions.json"
+omega --demo --extensions "$prefix/current/extensions.json"
 ```
 
 安装前将 `REVIEWED_SHA256` 设置为审阅通过的包摘要。Git 来源在 `inspect`、`install` 或 `upgrade` 时附加相同的 `--commit FULL_COMMIT`。参数必须是提交的完整对象 ID。脚本直接读取该提交，工作树中的改动不会参与安装。省略 `--commit` 时读取工作目录。

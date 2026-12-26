@@ -1,9 +1,24 @@
 # Getting Started
 
-Omega is a Rust workspace using the 2024 edition. The SDK can run entirely offline with a scripted model.
+## Start the terminal
+
+From the repository root, fetch the locked dependencies and build the current source. This produces one executable for the terminal, single prompts, editor integration and evaluations.
 
 ```sh
 cargo fetch --locked
+cargo build --locked --offline -p omega-cli --bin omega
+./target/debug/omega --demo
+```
+
+Enter a message to see a local echo, type `/help` for commands, then `/quit` to exit. Run `./target/debug/omega` without `--demo` to connect to your [configured model](model-login.md). See [CLI and MCP](cli-and-mcp.md) for other commands.
+
+The [published 1.14.0 archive](../distribution-acceptance.md#verify) still ships separate executables. For that release, use `omega-tui`, `omega-acp` and `omega-evals` in place of `omega tui`, `omega acp` and `omega evals`.
+
+## Run the SDK example
+
+The SDK can run entirely offline with a scripted model.
+
+```sh
 cargo run --locked --offline -p omega --example order
 ```
 

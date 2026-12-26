@@ -13,9 +13,9 @@ import tomllib
 import uuid
 
 
-PRODUCTS = {'omega': 'omega-cli', 'omega-acp': 'omega-acp', 'omega-tui': 'omega-tui', 'omega-evals': 'omega-evals'}
-TOOLS = tuple(PRODUCTS)
-BUILD_ARGS = [arg for package in PRODUCTS.values() for arg in ('-p', package)]
+TOOLS = ('omega',)
+LEGACY_TOOLS = ('omega', 'omega-acp', 'omega-tui', 'omega-evals')
+BUILD_ARGS = ['-p', 'omega-cli']
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -29,8 +29,11 @@ def digest(path):
 def verify(directory):
     if directory.is_symlink():
         raise ValueError('Release directory must be local')
-    actual = {name: digest(directory / name) for name in TOOLS}
-    if actual != json.loads((directory / 'checksums.json').read_text()):
+    expected = json.loads((directory / 'checksums.json').read_text())
+    # Rollback must verify every executable from a pre-unification release.
+    tools = LEGACY_TOOLS if (directory / 'omega-tui').exists() else TOOLS
+    actual = {name: digest(directory / name) for name in tools}
+    if actual != expected:
         raise ValueError('Checksum mismatch')
     return actual
 
@@ -56,7 +59,7 @@ def select(prefix, version):
         temporary.unlink(missing_ok=True)
 
 
-def install(prefix, binaries, version):
+def install(prefix, binaries, version, *, legacy=False):
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
         raise ValueError('Expected a numeric release version')
     versions = prefix / 'versions'
@@ -64,7 +67,8 @@ def install(prefix, binaries, version):
         raise ValueError('Refusing a symlinked versions directory')
     versions.mkdir(exist_ok=True)
     release = versions / version
-    hashes = {name: digest(binaries / name) for name in TOOLS}
+    tools = LEGACY_TOOLS if legacy else TOOLS
+    hashes = {name: digest(binaries / name) for name in tools}
     if release.exists():
         if hashes != verify(release):
             raise ValueError('Different binaries already installed for this version')
@@ -72,7 +76,7 @@ def install(prefix, binaries, version):
         with tempfile.TemporaryDirectory(dir=versions) as tmp:
             staged = Path(tmp) / 'release'
             staged.mkdir()
-            for name in TOOLS:
+            for name in tools:
                 shutil.copyfile(binaries / name, staged / name)
                 (staged / name).chmod(0o755)
             (staged / 'checksums.json').write_text(json.dumps(hashes, indent=2) + '\n')

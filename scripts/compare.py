@@ -26,7 +26,7 @@ SKIP = {"recovery": "Host-specific persistent approval and restart semantics",
 def options():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--omega", default="omega")
-    p.add_argument("--evals", default="omega-evals")
+    p.add_argument("--evals", help="Omega executable for exporting fixtures (defaults to --omega)")
     p.add_argument("--pi", default="pi")
     p.add_argument("--scenario", help="Run one named scenario")
     p.add_argument("--trials", type=int, default=3)
@@ -38,6 +38,8 @@ def options():
     p.add_argument("--port", type=int, help="Local server port on 127.0.0.1")
     p.add_argument("--model", help="Pinned local model ID")
     opts = p.parse_args()
+    if opts.evals is None:
+        opts.evals = opts.omega
     if opts.live:
         if not opts.model or not opts.port or not 1 <= opts.port <= 65535:
             p.error("--live requires --port and --model")
@@ -215,7 +217,7 @@ def trial(opts, task, side, number):
 
 def main():
     opts = options()
-    data = json.loads(subprocess.check_output([opts.evals, "--fixtures"], timeout=15))
+    data = json.loads(subprocess.check_output([opts.evals, "evals", "--fixtures"], timeout=15))
     if data["format"] != "omega-fixtures-v1":
         raise ValueError("Unexpected fixture format")
     tasks = [t for t in data["tasks"] if not opts.scenario or t["id"] == opts.scenario]

@@ -2,7 +2,7 @@
 
 ## 当前范围
 
-当前策略文件 `scripts/release-policy.json` 的产品版本是 `1.14.0`。本轮只验收 Linux x86_64 一个架构。交付对象是源码包和四个产品程序组成的二进制包。SDK 仍通过源码 path crate 消费。本版采用 Apache-2.0 许可证，Linux x86_64 的最低 Rust/Cargo 版本为 1.97.1。源码和二进制包通过 [GitHub Release](https://github.com/zhubby/Omega/releases/tag/v1.14.0) 分发。
+下方下载和验签步骤适用于已发布的 1.14.0，二进制包内有四个程序。当前源码的本地演练只打包一个 `omega`，包含终端、CLI、ACP 和评测。两者都只验收 Linux x86_64。SDK 仍通过源码 path crate 消费。本版采用 Apache-2.0 许可证，Linux x86_64 的最低 Rust/Cargo 版本为 1.97.1。源码和二进制包通过 [GitHub Release](https://github.com/zhubby/Omega/releases/tag/v1.14.0) 分发。
 
 <a id="verify"></a>
 
@@ -50,7 +50,7 @@ python3 -B scripts/release_package.py --rc /tmp/omega-1.14-rc \
   --distribution /tmp/omega-1.14-dist --output /tmp/omega-1.14-release
 ```
 
-脚本会检查 RC 和分发包的来源，逐一比对四个程序，核对允许变化的文档与发布脚本，然后解包复验。二进制归档包含 `LICENSE` 和 `THIRD-PARTY-NOTICES.txt`。签名时使用新目录下的 `packages/`。请保留原始演练报告，便于复核。
+脚本会检查 RC 和分发包的来源，比对 `omega` 文件的大小和 SHA-256，核对允许变化的文档与发布脚本，然后解包复验。二进制归档包含 `LICENSE` 和 `THIRD-PARTY-NOTICES.txt`。签名时使用新目录下的 `packages/`。请保留原始演练报告，便于复核。
 
 ## 本地分发演练
 
@@ -68,13 +68,13 @@ sh scripts/dist-check.sh --rc /tmp/omega-1.14-rc \
 
 `scripts/dist_check.py` 当前定义 19 个阶段。阶段为 `preflight`、`cargo_version`、`rustc_version`、`python_version`、`policy`、`baseline`、`input`、`packages`、`unpack`、`gate`、`sdk_format`、`sdk_build`、`sdk_artifact`、`sdk_first`、`sdk_replay`、`cli`、`acp`、`tui` 和 `evals`。
 
-演练生成两个 tar.gz。源码包保留 RC 清单中的源码和说明，二进制包包含 `bin/omega`、`bin/omega-acp`、`bin/omega-tui` 和 `bin/omega-evals`。每个包都有 `BUILD-INFO.json`、`GUIDE.md` 和 `BUNDLE-MANIFEST.json`，记录相对路径、字节数、SHA-256、执行位、源码身份、目标平台和工具信息。包内不携带 RC 路径、原始日志、数据库或环境变量。
+演练生成两个 tar.gz。源码包保留 RC 清单中的源码和说明，二进制包中的可执行文件只有 `bin/omega`。每个包都有 `BUILD-INFO.json`、`GUIDE.md` 和 `BUNDLE-MANIFEST.json`，记录相对路径、字节数、SHA-256、执行位、源码身份、目标平台和工具信息。包内不携带 RC 路径、原始日志、数据库或环境变量。
 
-解包逻辑拒绝绝对路径、越界路径、隐藏敏感路径、重复或额外成员、链接、目录、特殊文件、超限内容和执行位不匹配。验证全部成员后才创建新解包目录，不覆盖已有内容。解包源码重新运行 1.14.0 门禁，SDK 在新 target 中构建，四个产品分别执行帮助或最小运行检查。
+解包逻辑拒绝绝对路径、越界路径、隐藏敏感路径、重复或额外成员、链接、目录、特殊文件、超限内容和执行位不匹配。验证全部成员后才创建新解包目录，不覆盖已有内容。解包后重新运行源码门禁，SDK 在新 target 中构建。CLI、ACP、终端和评测各阶段都用解包出的 `bin/omega`，分别验证对应的命令。
 
 ## 安装、升级、回退和签名
 
-本地安装器由 `scripts/install.py` 管理四个产品的同版本目录和 `bin` 链接。安装前校验每个可执行文件的 SHA-256。新版本写入临时目录后原子切换，内容冲突或校验失败保留当前版本。`scripts/upgrade_check.py` 在独立临时目录验证升级、SQLite 备份恢复、回退和错误安装不会改变活动版本。
+`scripts/install.py` 管理 `omega` 的版本目录和 `bin` 链接，切换前校验可执行文件的 SHA-256。新版本写入临时目录后原子切换，内容冲突或校验失败保留当前版本。`scripts/upgrade_check.py` 在独立临时目录验证升级、SQLite 备份恢复、回退和错误安装不会改变活动版本。
 
 ```sh
 python3 -B scripts/install.py --prefix "$HOME/.local/share/omega"
@@ -107,7 +107,7 @@ python3 -B scripts/release_sign.py verify /tmp/omega-1.14-release/packages \
 
 ## 历史记录
 
-以下保留 M21 的原始范围、目录、阶段和验收记录，适用于当时的 `0.1.0`/`1.9.0` 文档。它们用于追溯演练设计，不改变当前 1.14.0、四产品和 19 阶段定义。
+以下保留 M21 的原始范围、目录、阶段和验收记录，适用于当时的 `0.1.0`/`1.9.0` 文档。它们用于追溯演练设计，1.14.0 已发布包和当前源码的交付范围见本页开头。
 
 # M21 交付范围冻结与分发包验收
 

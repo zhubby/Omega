@@ -13,6 +13,11 @@ from rc_support import allowed_source_file, fingerprint
 
 MAX_MEMBERS = 4096
 MAX_TOTAL_BYTES = 256 * 1024 * 1024
+BINARY_GUIDE = (
+    'Run `./bin/omega` to open the terminal or `./bin/omega tui --demo` to try it offline.\n'
+    'Use `./bin/omega --help` for all options, `./bin/omega acp` for editors '
+    'and `./bin/omega evals` for evaluations.\n'
+)
 DECISIONS = {
     'license': 'unresolved', 'public_channel': 'unresolved',
     'live_host_acceptance': 'unverified', 'other_platforms': 'unverified',
@@ -203,8 +208,7 @@ def create_packages(validated, destination):
         instructions = (
             'Source: sh source/scripts/release-check.sh (cached Cargo dependencies required).\n'
             'SDK: source/examples/rc_host uses public source-path crates.\n'
-            if kind == 'source' else
-            'Run ./bin/omega --help, ./bin/omega-acp --help, ./bin/omega-tui --demo or ./bin/omega-evals.\n'
+            if kind == 'source' else BINARY_GUIDE
         )
         guide = (
             '# Omega local delivery rehearsal\n\n'

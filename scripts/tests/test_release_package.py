@@ -49,8 +49,9 @@ class ReleasePackageTests(unittest.TestCase):
             self.assertEqual(json.loads((binary / 'BUILD-INFO.json').read_text())['license'], 'Apache-2.0')
             self.assertNotIn('rehearsal', (binary / 'GUIDE.md').read_text())
             self.assertNotEqual(result['source_identity'], result['accepted_source_identity'])
-            for name in result['programs']:
-                self.assertEqual((binary / 'bin' / name).read_bytes(), (rc / 'artifacts' / name).read_bytes())
+            self.assertEqual(set(result['programs']), {'omega'})
+            self.assertEqual([file.name for file in (binary / 'bin').iterdir()], ['omega'])
+            self.assertEqual((binary / 'bin/omega').read_bytes(), (rc / 'artifacts/omega').read_bytes())
             (source / 'Cargo.lock').write_text('changed')
             with self.assertRaisesRegex(ValueError, 'Rebuild'):
                 package(rc, dist, root / 'changed', source)

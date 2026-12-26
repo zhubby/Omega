@@ -1,5 +1,10 @@
 # Changelog
 
+## 未发布
+
+- 安装包只提供一个 `omega` 可执行文件。直接运行 `omega` 进入交互终端，`omega --demo` 可离线体验。原有的 `--id` 单次提问、`models` 和 `sessions` 用法保持不变。
+- 升级脚本时，将 `omega-tui`、`omega-acp` 和 `omega-evals` 分别改为 `omega tui`、`omega acp` 和 `omega evals`。编辑器启动命令改为 `omega` 的绝对路径，并在参数列表开头添加 `acp`。
+
 ## [1.14.0](https://github.com/zhubby/Omega/releases/tag/v1.14.0) — Linux x86_64
 
 本版合并交付六个里程碑，提供签名的源码包和 Linux x86_64 二进制包。[下载与验签说明](docs/distribution-acceptance.md#verify)包括公钥指纹与校验步骤。[操作与验收说明](docs/guide/roadmap-1.14.md)列出复验命令和限制。

@@ -19,7 +19,7 @@ use verify::Evidence;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[derive(Parser)]
 #[command(version)]
-struct Options {
+pub struct Options {
     #[arg(long,default_value_t=3,value_parser=clap::value_parser!(u16).range(1..=100))]
     trials: u16,
     /// Select one workflow. Omitting both --scenario and --suite keeps the v1 output.
@@ -205,8 +205,7 @@ fn trial(options: &Options, task: &Task, index: u16) -> Result<Value> {
     }
 }
 
-fn main() -> Result<ExitCode> {
-    let opts = Options::parse();
+pub fn run(opts: Options) -> Result<ExitCode> {
     if opts.fixtures {
         let data: Vec<_> = Scenario::value_variants()
             .iter()

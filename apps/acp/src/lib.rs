@@ -1,7 +1,7 @@
 mod recovery;
 mod turn;
 
-use clap::Parser;
+use clap::Args;
 use omega::*;
 use omega_host::HostOptions;
 use omega_protocol::{ACP_PROTOCOL_VERSION, AcpErrorCode, InitializeResponse};
@@ -18,9 +18,9 @@ use tokio::sync::mpsc;
 use turn::Turn;
 use uuid::Uuid;
 
-#[derive(Parser)]
+#[derive(Args)]
 #[command(version)]
-struct Options {
+pub struct Options {
     /// Write redacted JSON Lines diagnostics to a new file.
     #[arg(long, global = true, value_name = "PATH")]
     trace_file: Option<PathBuf>,
@@ -96,7 +96,7 @@ const STORAGE: Failure = (AcpErrorCode::StorageFailure, "Session storage failure
 const BUSY: Failure = (AcpErrorCode::SessionBusy, "Session busy");
 const RECONCILE: Failure = (
     AcpErrorCode::ReconciliationRequired,
-    "Write outcome uncertain; stop ACP and use omega-acp recovery inspect/resolve before loading this session",
+    "Write outcome uncertain; stop ACP and use omega acp recovery inspect/resolve before loading this session",
 );
 
 fn unresolved_write(phase: &Phase) -> bool {
@@ -643,9 +643,7 @@ impl Agent {
     }
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut options = Options::parse();
+pub async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(root) = &options.workspace_root {
         options.workspace_root = Some(root.canonicalize()?);
     }

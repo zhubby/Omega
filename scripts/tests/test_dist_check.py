@@ -46,7 +46,7 @@ def fixture(root):
         entries.append({'path': name, **fingerprint(path)})
     artifacts = {}
     (root / 'artifacts').mkdir()
-    for name in ['omega', 'omega-acp', 'omega-tui', 'omega-evals', 'omega-rc-host']:
+    for name in ['omega', 'omega-rc-host']:
         path = root / 'artifacts' / name
         path.write_text('#!/bin/sh\nexit 0\n')
         path.chmod(0o755)
@@ -82,10 +82,10 @@ class InputTests(FixtureCase):
         result = validate_rc(self.root, self.policy)
         self.assertEqual(result['version'], VERSION)
         self.assertEqual(result['source_identity'], self.report['source_identity'])
-        self.assertEqual(set(result['artifacts']), {'omega', 'omega-acp', 'omega-tui', 'omega-evals', 'omega-rc-host'})
+        self.assertEqual(set(result['artifacts']), {'omega', 'omega-rc-host'})
 
     def test_modified_or_missing_source_and_artifacts_are_rejected(self):
-        for name in ['source/README.md', 'artifacts/omega', 'artifacts/omega-rc-host', 'artifacts/omega-tui', 'artifacts/omega-evals']:
+        for name in ['source/README.md', 'artifacts/omega', 'artifacts/omega-rc-host']:
             path = self.root / name
             contents = path.read_bytes()
             for replacement in [b'changed', None]:
@@ -201,6 +201,7 @@ class BundleTests(FixtureCase):
         self.assertEqual((self.directory / 'source/source/README.md').read_text(),
                          'original SDK documentation\n')
         self.assertTrue(os.access(self.directory / 'binaries/bin/omega', os.X_OK))
+        self.assertEqual([file.name for file in (self.directory / 'binaries/bin').iterdir()], ['omega'])
         self.assertFalse((self.directory / 'source/source/target').exists())
         self.assertNotIn('./bin/omega', (self.directory / 'source/GUIDE.md').read_text())
         self.assertNotIn('source/scripts/', (self.directory / 'binaries/GUIDE.md').read_text())
@@ -355,10 +356,12 @@ class DriverTests(FixtureCase):
         self.assertFalse(report['publication_ready'])
         self.assertEqual(len(report['blockers']), 4)
         self.assertTrue(all(stage['status'] == 'passed' for stage in report['stages'].values()))
-        self.assertEqual(calls['cli'][2]['OMEGA_TEST_CLI_BIN'],
-                         str(output / 'unpacked/binaries/bin/omega'))
-        self.assertEqual(calls['acp'][2]['OMEGA_TEST_ACP_BIN'],
-                         str(output / 'unpacked/binaries/bin/omega-acp'))
+        binary = str(output / 'unpacked/binaries/bin/omega')
+        self.assertEqual(calls['cli'][2]['OMEGA_TEST_CLI_BIN'], binary)
+        self.assertEqual(calls['acp'][2]['OMEGA_TEST_ACP_BIN'], binary)
+        self.assertIn('omega-cli', calls['acp'][0])
+        self.assertEqual(calls['tui'][0], [binary, 'tui', '--help'])
+        self.assertEqual(calls['evals'][0], [binary, 'evals', '--trials', '1'])
         for name, (command, cwd, environment) in calls.items():
             self.assertEqual(environment['CARGO_TARGET_DIR'], str(output / 'build'))
             self.assertEqual(cwd, output / 'work')
@@ -366,8 +369,6 @@ class DriverTests(FixtureCase):
             self.assertFalse(CARGO_OVERRIDES.keys() & environment.keys())
             if name not in ['cli', 'acp']:
                 self.assertNotIn('OMEGA_TEST_CLI_BIN', environment)
-        for stage, binary in [('tui', 'omega-tui'), ('evals', 'omega-evals')]:
-            self.assertEqual(calls[stage][0][0], str(output / 'unpacked/binaries/bin' / binary))
         self.assertIn(str(output / 'unpacked/source/source/scripts/release-check.sh'),
                       calls['gate'][0])
         self.assertEqual(calls['sdk_first'][0], calls['sdk_replay'][0])

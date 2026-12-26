@@ -6,7 +6,7 @@ import sqlite3
 import subprocess
 import tempfile
 
-from install import install, select, TOOLS, verify
+from install import LEGACY_TOOLS, install, select, verify
 from rc_support import fingerprint
 
 
@@ -16,16 +16,23 @@ def check(old, new, output):
     prefix.mkdir(mode=0o700)
     active = prefix / 'bin'
 
-    def version(directory):
-        versions = {subprocess.check_output([directory / name, '--version'], text=True, timeout=10)
-                    .strip().split()[-1] for name in TOOLS if name != 'omega-acp'}
-        subprocess.run([directory / 'omega-acp', '--help'], capture_output=True, check=True, timeout=10)
-        if len(versions) != 1:
-            raise ValueError('Version mismatch in installed programs')
-        return versions.pop()
+    def version(directory, *, legacy=False):
+        def read_version(name):
+            return subprocess.check_output([directory / name, '--version'], text=True,
+                                           timeout=10).strip().split()[-1]
+
+        current = read_version('omega')
+        if legacy:
+            for name in LEGACY_TOOLS:
+                if name not in ('omega', 'omega-acp') and read_version(name) != current:
+                    raise ValueError('Version mismatch in installed programs')
+        acp = [directory / 'omega-acp'] if legacy else [directory / 'omega', 'acp']
+        subprocess.run([*acp, '--help'], capture_output=True, check=True, timeout=10)
+        return current
 
     def tui(db, prompt, required):
-        text = subprocess.run([active / 'omega-tui', '--demo', '--db', db], cwd=output, input=prompt+'\n/quit\n',
+        program = 'omega-tui' if (active / 'omega-tui').is_file() else 'omega'
+        text = subprocess.run([active / program, '--demo', '--db', db], cwd=output, input=prompt+'\n/quit\n',
                               text=True, capture_output=True, timeout=30, check=True).stdout
         if not all(marker in text for marker in required):
             raise ValueError('Expected conversation missing from terminal')
@@ -34,10 +41,11 @@ def check(old, new, output):
         with sqlite3.connect(db) as source, sqlite3.connect(destination) as target:
             source.backup(target)
 
-    first, second = version(old), version(new)
+    legacy = (old / 'omega-tui').is_file()
+    first, second = version(old, legacy=legacy), version(new)
     if first == second:
         raise ValueError('Expected two different versions')
-    install(prefix, old, first)
+    install(prefix, old, first, legacy=legacy)
     original = output / 'before.db'
     tui(original, 'before', ['Echo before'])
     copy = output / 'before-backup.db'
@@ -51,7 +59,7 @@ def check(old, new, output):
     subprocess.run([active / 'omega', '--db', upgraded, '--session', 'terminal',
                     'sessions', 'verify'], check=True, timeout=15, capture_output=True)
     select(prefix, first)
-    if version(active) != first:
+    if version(active, legacy=legacy) != first:
         raise ValueError('Previous binaries not active')
     restored = output / 'restored.db'
     backup(copy, restored)
@@ -63,7 +71,7 @@ def check(old, new, output):
             pass
         else:
             raise ValueError('Missing product accepted')
-    if version(active) != first:
+    if version(active, legacy=legacy) != first:
         raise ValueError('Failed install changed the active release')
     select(prefix, second)
     return dict(old=first, active=version(active), binaries=verify(active.resolve()),

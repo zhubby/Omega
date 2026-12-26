@@ -1,4 +1,4 @@
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand, error::ErrorKind};
 use omega::*;
 use omega_host::HostOptions;
 use omega_mcp::Mcp;
@@ -10,9 +10,12 @@ type CliResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Parser)]
 #[command(
+    name = "omega",
     version,
     subcommand_negates_reqs = true,
-    about = "Run or resume an Omega command. Pending decisions exit with code 20."
+    about = "Start the interactive terminal, or run a single prompt with --id.",
+    override_usage = "omega [TUI OPTIONS]\n       omega [OPTIONS] --id <ID> <PROMPT>\n       omega <COMMAND> [OPTIONS]",
+    after_help = "Run 'omega tui --help' for terminal options. Pending approvals exit with code 20."
 )]
 struct Options {
     /// Write redacted JSON Lines diagnostics to a new file.
@@ -20,13 +23,20 @@ struct Options {
     trace_file: Option<PathBuf>,
     #[command(subcommand)]
     command: Option<Command>,
+    /// One-shot prompt. Use -- before a prompt that matches a command name.
     #[arg(required_unless_present = "list_skills", requires = "id")]
     prompt: Option<String>,
     #[arg(long, global = true)]
     id: Option<String>,
     #[arg(long, conflicts_with = "skill")]
     list_skills: bool,
-    #[arg(long, global = true, default_value = "local")]
+    /// Session name (terminal for interactive use, local for one-shot prompts).
+    #[arg(
+        long,
+        global = true,
+        default_value = "local",
+        hide_default_value = true
+    )]
     session: String,
     #[arg(long, global = true, default_value = "omega.db")]
     db: PathBuf,
@@ -45,6 +55,34 @@ enum Command {
         #[command(subcommand)]
         action: Option<Sessions>,
     },
+}
+
+#[derive(Parser)]
+#[command(name = "omega", version)]
+enum Mode {
+    /// Open the interactive terminal (default).
+    Tui(Box<omega_tui::Options>),
+    /// Serve the Agent Client Protocol over standard input and output.
+    Acp(Box<omega_acp::Options>),
+    /// Run coding evaluations offline or against an explicit live model.
+    Evals(omega_evals::Options),
+}
+
+impl Mode {
+    fn run(self) -> CliResult<ExitCode> {
+        // Evaluations create and tear down their own runtimes to test recovery.
+        let runtime = || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+        };
+        match self {
+            Self::Tui(options) => runtime()?.block_on(omega_tui::run(*options))?,
+            Self::Acp(options) => runtime()?.block_on(omega_acp::run(*options))?,
+            Self::Evals(options) => return omega_evals::run(options),
+        }
+        Ok(ExitCode::SUCCESS)
+    }
 }
 
 #[derive(Subcommand)]
@@ -128,6 +166,7 @@ struct RunOptions {
     mcp: Option<String>,
     #[arg(global = true, long, requires = "mcp", allow_hyphen_values = true)]
     arg: Vec<String>,
+    /// Echo locally in the terminal. One-shot demo prompts require --mcp.
     #[arg(global = true, long, requires = "mcp")]
     demo: bool,
     #[arg(global = true, long, conflicts_with = "reject")]
@@ -351,9 +390,32 @@ async fn sessions(
     Ok(ExitCode::SUCCESS)
 }
 
+fn main() -> CliResult<ExitCode> {
+    // Scope session globals to the original CLI. In particular, --demo has
+    // different requirements there and a prompt after --id may be "acp".
+    let mut args = std::env::args_os().skip(1);
+    let first = args.next();
+    let help = first.as_deref().is_some_and(|arg| arg == "help");
+    let topic = if help { args.next() } else { first };
+    let name = topic.as_deref().and_then(|arg| arg.to_str());
+    if name.is_some_and(Mode::has_subcommand) {
+        return Mode::parse().run();
+    }
+
+    if help || matches!(name, Some("-h" | "--help")) {
+        Mode::augment_subcommands(Options::command()).get_matches();
+        return Ok(ExitCode::SUCCESS);
+    }
+    // Only retry when a command, prompt or flag is outside the terminal grammar.
+    match omega_tui::Options::try_parse() {
+        Ok(options) => Mode::Tui(Box::new(options)).run(),
+        Err(err) if err.kind() == ErrorKind::UnknownArgument => run_cli(Options::parse()),
+        Err(err) => err.exit(),
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> CliResult<ExitCode> {
-    let mut options = Options::parse();
+async fn run_cli(mut options: Options) -> CliResult<ExitCode> {
     match options.command {
         Some(Command::Models) => {
             println!("{}", options.run.host.model_list()?);

@@ -43,12 +43,12 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
 
-def session(tmp, args, exercise):
+def session(tmp, args, exercise=None):
     master, slave = os.openpty()
     termios.tcsetwinsize(slave, (24, 94))
     initial = termios.tcgetattr(slave)
     env = {"TERM": "xterm-256color", "HOME": tmp, "PATH": os.environ["PATH"]}
-    with subprocess.Popen([sys.argv[1], "--tui-mode", "full", "--workspace-root", ".", *args],
+    with subprocess.Popen([sys.argv[1], *args],
                           env=env, cwd=tmp, stdin=slave, stdout=slave, stderr=slave) as proc:
         def expect(*texts):
             deadline = time.monotonic() + 8
@@ -64,7 +64,8 @@ def session(tmp, args, exercise):
             return bytes(buf)
         try:
             expect("Ready")
-            exercise(lambda text: os.write(master, text.encode()), expect, slave, proc)
+            if exercise:
+                exercise(lambda text: os.write(master, text.encode()), expect, slave, proc)
             os.write(master, b'\x04')
             assert proc.wait(timeout=5) == 0
             assert termios.tcgetattr(slave) == initial
@@ -142,9 +143,12 @@ def replay(send, expect, slave, proc):
 
 
 with tempfile.TemporaryDirectory() as root:
+    # On an interactive terminal, a bare invocation should open the full-screen editor.
+    session(root, [])
+    options = ["--tui-mode", "full", "--workspace-root", "."]
     note = Path(root) / "note.txt"
     note.write_text("workspace reference")
-    session(root, ["--demo"], editor)
+    session(root, ["tui", *options, "--demo"], editor)
     note.write_text("old")
     with ThreadingHTTPServer(("127.0.0.1", 0), Model) as server:
         worker = threading.Thread(target=server.serve_forever, daemon=True)
@@ -152,7 +156,7 @@ with tempfile.TemporaryDirectory() as root:
         try:
             for check in [cancel, reject, edit_queue]:
                 server.calls = []
-                args = ["--endpoint", f"http://127.0.0.1:{server.server_port}", "--allow-write",
+                args = [*options, "--endpoint", f"http://127.0.0.1:{server.server_port}", "--allow-write",
                         "--model", "test", "--db", check.__name__ + ".db"]
                 session(root, args, check)
                 if check is edit_queue:
@@ -164,7 +168,7 @@ with tempfile.TemporaryDirectory() as root:
                     assert note.read_text() == "old"
             note.write_text("old")
             server.calls = []
-            args = ["--endpoint", f"http://127.0.0.1:{server.server_port}", "--allow-write",
+            args = [*options, "--endpoint", f"http://127.0.0.1:{server.server_port}", "--allow-write",
                     "--model", "test", "--db", "resume.db"]
             session(root, args, interrupt)
             assert len(server.calls) == 1 and note.read_text() == "old"

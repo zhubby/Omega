@@ -5,10 +5,10 @@
 Run these commands from a source checkout with a populated Cargo cache and the Unix `cmp` and `diff` utilities.
 
 ```sh
-cargo build --offline --locked -p omega-evals -p omega-cli
-target/debug/omega-evals --trials 3
-target/debug/omega-evals --suite --trials 3
-target/debug/omega-evals --scenario recovery --trials 1
+cargo build --offline --locked -p omega-cli --bin omega
+target/debug/omega evals --trials 3
+target/debug/omega evals --suite --trials 3
+target/debug/omega evals --scenario recovery --trials 1
 ```
 
 The first evaluation retains the `omega-eval-v1` JSON schema and the original single-file case. Selecting a scenario or the suite returns `omega-eval-v2`, including changed paths, failure categories, observed model errors, recovery and compaction counts. A nonzero exit means at least one failure or a setup error.
@@ -30,11 +30,11 @@ Each trial creates a new private temporary workspace and keeps expected results 
 
 ## Run a paired CLI comparison
 
-The comparison driver requires Python 3.11+, POSIX process groups, the two built binaries, and a trusted local Pi CLI with built-in MCP support. The offline command uses actual CLIs with a scripted OpenAI Chat stream on loopback. It never needs cloud credentials. The report marks these runs with `live: false`.
+The comparison driver requires Python 3.11+, POSIX process groups, the built `omega` executable, and a trusted local Pi CLI with built-in MCP support. The driver uses the executable selected by `--omega` to run `omega evals --fixtures` and prepare the inputs. The offline command uses actual CLIs with a scripted OpenAI Chat stream on loopback. It never needs cloud credentials. The report marks these runs with `live: false`.
 
 ```sh
 python3 -B scripts/compare.py --omega target/debug/omega \
-  --evals target/debug/omega-evals --trials 3 > target/paired.json
+  --trials 3 > target/paired.json
 ```
 
 Use `--pi /absolute/path/to/pi` to select a specific launcher. The report stores version output and the SHA-256 of each selected executable. A wrapper's digest covers the wrapper itself. Preserve the installed distribution separately to reproduce its underlying runtime.
@@ -47,7 +47,7 @@ To collect real model evidence, select a trusted local OpenAI Chat streaming end
 
 ```sh
 python3 -B scripts/compare.py --omega target/debug/omega \
-  --evals target/debug/omega-evals --live --port "$MODEL_PORT" \
+  --live --port "$MODEL_PORT" \
   --model "$MODEL_ID" --trials 3 > target/paired-live.json
 ```
 

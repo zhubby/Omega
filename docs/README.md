@@ -8,7 +8,9 @@
 
 Omega runs the loop between a model and your tools. Hosts provide the model, tools, policy, context builder, and storage. The runtime records commands before execution, preserves approval decisions, and keeps uncertain external effects available for reconciliation.
 
-Start with [Getting Started](guide/getting-started.md) to run a minimal Rust host offline. For terminal workflows, see [CLI and MCP](guide/cli-and-mcp.md) and [model login](guide/model-login.md). Read [Recovery and Safety](guide/recovery.md) before enabling tools with external effects.
+The current source builds a single `omega` executable. Run `omega` to open the terminal or `omega --demo` to try it offline. Use `omega acp` for [editor integration](guide/acp.md) and `omega evals` for offline evaluations.
+
+[Getting Started](guide/getting-started.md) covers building the executable and running a minimal Rust host. For single prompts and saved sessions, see [CLI and MCP](guide/cli-and-mcp.md) and [model login](guide/model-login.md). Read [Recovery and Safety](guide/recovery.md) before enabling tools with external effects.
 
 ## v1.14.0 at a glance
 

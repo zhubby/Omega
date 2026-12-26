@@ -59,14 +59,17 @@ jobs:
         run: sh scripts/docs-check.sh
       - name: Test release scripts
         run: python3 -B -m unittest discover -s scripts/tests -q
-      - name: Install and exercise all four programs
+      - name: Install Omega and exercise its subcommands
         run: |
+          cargo metadata --format-version 1 --no-deps --locked --offline |
+            jq -e '[.packages[].targets[] | select(.kind == ["bin"]) | .name] == ["omega"]'
           prefix="$RUNNER_TEMP/omega-prefix"
           python3 -B scripts/install.py --prefix "$prefix"
-          for tool in omega omega-acp omega-tui omega-evals; do
-            "$prefix/bin/$tool" --version
-          done
-          "$prefix/bin/omega-evals" --suite --trials 3
+          omega="$prefix/bin/omega"
+          "$omega" --version
+          "$omega" acp --help
+          printf '/quit\n' | "$omega" --demo --db "$RUNNER_TEMP/demo.db"
+          "$omega" evals --suite --trials 3
       - name: Check standalone SDK hosts
         run: |
           for manifest in examples/rc_host/Cargo.toml examples/live_host/Cargo.toml; do

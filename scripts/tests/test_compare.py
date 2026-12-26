@@ -138,7 +138,7 @@ class Comparison(unittest.TestCase):
 
     def test_report_uses_actual_denominators_and_separates_unpaired_tasks(self):
         opts = SimpleNamespace(live=False, max_tokens=100, model="fixture", turns=4, timeout=3,
-                               trials=2, evals="evals", scenario=None)
+                               trials=2, evals="/bin/omega", scenario=None)
         data = {"format": "omega-fixtures-v1", "tasks": [task(), task() | {"id": "recovery"}]}
 
         def run(_opts, case, side, number):
@@ -149,9 +149,10 @@ class Comparison(unittest.TestCase):
         with patch.object(compare, "options", return_value=opts), \
              patch.object(compare, "identities", return_value={}), \
              patch.object(compare, "trial", side_effect=run), \
-             patch.object(compare.subprocess, "check_output", return_value=json.dumps(data)), \
+             patch.object(compare.subprocess, "check_output", return_value=json.dumps(data)) as export, \
              redirect_stdout(output):
             self.assertEqual(compare.main(), 1)
+        export.assert_called_once_with(["/bin/omega", "evals", "--fixtures"], timeout=15)
         report = json.loads(output.getvalue())
         self.assertEqual(report["format"], "omega-compare-v1")
         self.assertEqual(report["summary"]["omega"]["trials"], 2)

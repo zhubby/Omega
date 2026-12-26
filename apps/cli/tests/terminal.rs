@@ -1,3 +1,5 @@
+mod support;
+
 use std::{
     io::Write,
     process::{Command, Stdio},
@@ -5,7 +7,7 @@ use std::{
 #[test]
 fn conversation_history_branch_and_resume() {
     let dir = tempfile::tempdir().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_omega-tui"))
+    let mut child = Command::new(support::binary())
         .current_dir(dir.path())
         .arg("--demo")
         .stdin(Stdio::piped())
@@ -34,9 +36,10 @@ fn files_models_images_and_branch_navigation() {
     std::fs::write(dir.path().join("note.txt"), "workspace reference").unwrap();
     std::fs::write(dir.path().join("shot.png"), b"\x89PNG\r\n\x1a\nTEST").unwrap();
     std::fs::write(dir.path().join("models.json"),r#"{"local":{"protocol":"chat","model":"sample","vision":true,"endpoint":"http://127.0.0.1:1","max_tokens":100,"context_window":20000}}"#).unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_omega-tui"))
+    let mut child = Command::new(support::binary())
         .current_dir(dir.path())
         .args([
+            "tui",
             "--demo",
             "--workspace-root",
             ".",
@@ -66,7 +69,8 @@ fn files_models_images_and_branch_navigation() {
 #[test]
 fn interactive_terminal_handles_unicode_paste_resize_approval_and_cancel() {
     let output = Command::new("python3")
-        .args(["-B", "tests/pty.py", env!("CARGO_BIN_EXE_omega-tui")])
+        .args(["-B", "tests/pty.py"])
+        .arg(support::binary())
         .output()
         .unwrap();
     assert!(

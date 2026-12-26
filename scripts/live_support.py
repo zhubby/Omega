@@ -163,7 +163,7 @@ def unpack_distribution(root, destination):
             raise ValueError('Package binary is not executable')
     return {
         'source': source, 'binaries': binaries, 'source_identity': identity,
-        'acp_sha256': fingerprint(binaries / 'omega-acp')['sha256'], 'policy': policy,
+        'acp_sha256': fingerprint(binaries / 'omega')['sha256'], 'policy': policy,
         'distribution_report': fingerprint(report_path),
         'packages': {kind: {'name': Path(item['path']).name, 'bytes': item['bytes'], 'sha256': item['sha256']}
                      for kind, item in packages.items()},

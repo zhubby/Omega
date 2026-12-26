@@ -34,7 +34,7 @@
 
 - [x] **E1　把脚本拆成场景集。** 在 `crates/omega-evals` 分离任务描述、临时仓库、执行器、独立校验器。保留原单文件修复，加入跨文件修改、大文件、仓库规则、指定测试、拒绝写入、中断恢复和长上下文，共 8 个场景。每个场景都用故意出错的结果验证校验器能判失败。当前未支持的场景单列，记录原因。
 - [x] **E2　建立同条件对照。** 依赖 E1。给 Omega 和 Pi 分别提供启动适配器，固定代码快照、模型版本、输入、有效权限、轮次、输出预算和超时。每次都用新目录，记录最终 diff、独立测试、模型用量、耗时、审批数和失败原因。用模拟执行器验证报告格式。工具权限无法对齐的用例单独报告。
-- [x] **E3　统一交付清单。** 对齐 `scripts/install.py`、`rc_check.py`、`dist_support.py`、`dist_check.py` 与后续验收脚本。当前本地安装有四个产品程序，分发包仅收集 CLI、ACP。解包后逐个运行 `omega`、`omega-acp`、`omega-tui`、`omega-evals`，独立 SDK 验收程序另计。缺文件、校验失败时保留原安装，切回上一版本后可运行。数据库回退单独用备份验证。
+- [x] **E3　统一交付清单。** 对齐 `scripts/install.py`、`rc_check.py`、`dist_support.py`、`dist_check.py` 与后续验收脚本。1.14.0 验收时，解包后逐个运行 `omega`、`omega-acp`、`omega-tui`、`omega-evals`，独立 SDK 验收程序另计。当前源码的[分发演练](../distribution-acceptance.md)用同一个 `omega` 覆盖四种入口。缺文件、校验失败时保留原安装，切回上一版本后可运行。数据库回退单独用备份验证。
 
 **第一批变更** 先保留原评测输出做兼容测试，再增加一个拒绝写入的反例。即使助手报告成功，只要文件发生变化，校验器就应判失败。E3 可由另一人同步推进。
 
@@ -82,7 +82,7 @@
    bash scripts/compat/verify.sh
    python3 -B -m unittest discover -s scripts/tests -q
    sh scripts/docs-check.sh
-   cargo run --locked --offline -p omega-evals -- --trials 3
+   cargo run --locked --offline -p omega-cli --bin omega -- evals --trials 3
    ```
 
 3. 每个任务勾选前附测试入口、运行环境、结果和已知限制。越界写入、拒绝后执行、重放产生重复副作用均阻止相关版本通过验收。

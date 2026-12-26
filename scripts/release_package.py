@@ -6,7 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from dist_support import checked_file, json_bytes, unpack_bundle, validate_rc, write_bundle
+from dist_support import BINARY_GUIDE, checked_file, json_bytes, unpack_bundle, validate_rc, write_bundle
 from install import TOOLS
 from live_support import unpack_distribution
 from rc_support import export_source, fingerprint, save_report
@@ -81,9 +81,7 @@ def package(rc, distribution, output, root=ROOT):
         }
         instructions = ('Run sh source/scripts/release-check.sh with cached Cargo dependencies.\n'
                         'See source/LICENSE and source/THIRD-PARTY-NOTICES.txt.\n'
-                        if kind == 'source' else
-                        'Run ./bin/omega --help, ./bin/omega-acp --help, ./bin/omega-tui --demo '
-                        'or ./bin/omega-evals.\nSee LICENSE and THIRD-PARTY-NOTICES.txt.\n')
+                        if kind == 'source' else BINARY_GUIDE + 'See LICENSE and THIRD-PARTY-NOTICES.txt.\n')
         guide = (f'# Omega {version} for Linux x86_64\n\n'
                  f'https://github.com/zhubby/Omega/releases/tag/v{version}\n\n'
                  'Verify both archives using the release signature and a trusted public key.\n'

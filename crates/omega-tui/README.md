@@ -1,12 +1,12 @@
 # Omega terminal
 
-Run these examples from a source checkout with the locked Cargo dependencies available.
+Run `omega` to open the terminal. Use `omega tui` to name the mode explicitly, or `omega --demo` to try it offline. Run these examples from a source checkout with the locked Cargo dependencies available.
 
 ```sh
-cargo build --offline --locked -p omega-tui
-target/debug/omega-tui --demo --tui-mode full --workspace-root .
-printf 'hello\n/history\n/quit\n' | target/debug/omega-tui --demo --tui-mode line
-target/debug/omega-tui --models-file "$HOME/.config/omega/models.json" \
+cargo build --offline --locked -p omega-cli --bin omega
+target/debug/omega tui --demo --tui-mode full --workspace-root .
+printf 'hello\n/history\n/quit\n' | target/debug/omega tui --demo --tui-mode line
+target/debug/omega tui --models-file "$HOME/.config/omega/models.json" \
   --profile local --workspace-root . --db "$HOME/.local/share/omega.db"
 ```
 
@@ -56,4 +56,4 @@ Clipboard support invokes the local helper directly with the operator's OS permi
 
 ## Tests
 
-`cargo test --offline --locked -p omega-tui` exercises line mode, approval binding, editor behavior, extensions and Unicode rendering. On Unix, Python 3.11+ runs a real pseudo-terminal with an isolated loopback streaming model. It checks resizing, cancellation, rejection, queue editing, terminal cleanup and process restart around an approved file edit. Clipboard integration needs a desktop session for manual verification.
+`cargo test --offline --locked -p omega-cli --test terminal` exercises the terminal through the installed command interface. On Unix, Python 3.11+ runs a real pseudo-terminal with an isolated loopback streaming model. It checks resizing, cancellation, rejection, queue editing, terminal cleanup and process restart around an approved file edit. Clipboard integration needs a desktop session for manual verification.

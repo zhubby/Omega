@@ -11,7 +11,7 @@ import signal
 import sys
 import tempfile
 
-from rc_support import build_environment, collect_artifacts, export_source, run_stage, save_report
+from rc_support import build_environment, check_omega, collect_artifacts, export_source, run_stage, save_report
 
 
 STAGES = [
@@ -133,14 +133,7 @@ def main():
         sdk = report['artifacts']['omega-rc-host']['path']
         execute('sdk_first', [sdk, str(work / 'sdk')])
         execute('sdk_replay', [sdk, str(work / 'sdk')])
-        tests = ['cargo', 'test', '--offline', '--locked', '--manifest-path', str(source / 'Cargo.toml')]
-        execute('cli', tests + ['-p', 'omega-cli', '--test', 'host', '--test', 'json_contract',
-                                '--test', 'reconciliation_contract', '--test', 'workflow'],
-                {'OMEGA_TEST_CLI_BIN': report['artifacts']['omega']['path']})
-        execute('acp', tests + ['-p', 'omega-acp', '--test', 'stdio', '--test', 'protocol_contract'],
-                {'OMEGA_TEST_ACP_BIN': report['artifacts']['omega-acp']['path']})
-        execute('tui', [str(output / 'artifacts' / 'omega-tui'), '--help'])
-        execute('evals', [str(output / 'artifacts' / 'omega-evals'), '--trials', '1'])
+        check_omega(execute, source, report['artifacts']['omega']['path'])
         report['status'] = 'passed'
         code = 0
     except CheckFailure as error:

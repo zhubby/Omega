@@ -11,6 +11,9 @@ name = "omega"
 path = "src/main.rs"
 
 [dependencies]
+omega-acp = { path = "../acp" }
+omega-evals = { path = "../../crates/omega-evals" }
+omega-tui = { path = "../../crates/omega-tui" }
 omega-host = { path = "../../crates/omega-host" }
 omega = { path = "../../crates/omega" }
 omega-sqlite = { path = "../../crates/omega-sqlite" }

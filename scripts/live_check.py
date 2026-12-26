@@ -197,8 +197,8 @@ def main(arguments=None):
             directory = work / 'acp'
             directory.mkdir()
             (directory / 'workspace').mkdir()
-            config = {'command': str(binaries / 'omega-acp'), 'args': [
-                '--db', str(directory / 'runs.db'), '--workspace-root', str(directory / 'workspace'),
+            config = {'command': str(binaries / 'omega'), 'args': [
+                'acp', '--db', str(directory / 'runs.db'), '--workspace-root', str(directory / 'workspace'),
                 '--allow-write', '--endpoint', first['endpoint'], '--model', first['model'] or 'SELECT_MODEL',
                 '--protocol', first_protocol,
             ], 'environment': {}, 'source_identity': binding['source_identity'],

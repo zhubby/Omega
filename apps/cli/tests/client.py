@@ -8,6 +8,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+acp = [sys.argv[1], 'acp']
 resume = threading.Event()
 release_stalled_response = threading.Event()
 requests = []
@@ -120,7 +121,7 @@ with tempfile.TemporaryDirectory() as folder:
     (root / 'note.txt').write_text('NOTE_CONTENT')
     params = dict(cwd=str(root), mcpServers=[])
     trace_path = root / 'timeout.jsonl'
-    process = subprocess.Popen([sys.argv[1], '--db', str(root / 'timeout.db'),
+    process = subprocess.Popen([*acp, '--db', str(root / 'timeout.db'),
                                 '--trace-file', str(trace_path),
                                 '--endpoint', f'http://127.0.0.1:{server.server_port}',
                                 '--model-timeout', '1', '--tool-timeout', '2'],
@@ -155,7 +156,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert events['run_driver_finished']['fields']['status'] == 'failed'
 
     for attempt in range(3):
-        process = subprocess.Popen([sys.argv[1], '--db', str(root / 'sessions.db'), '--workspace-root', str(root),
+        process = subprocess.Popen([*acp, '--db', str(root / 'sessions.db'), '--workspace-root', str(root),
                                     '--endpoint', f'http://127.0.0.1:{server.server_port}'],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
         try:
@@ -285,7 +286,7 @@ with tempfile.TemporaryDirectory() as folder:
             process.wait(timeout=5)
             assert process.returncode == (-9 if attempt == 1 else 0)
 
-    process = subprocess.Popen([sys.argv[1], '--db', str(root / 'writes.db'), '--workspace-root', str(root),
+    process = subprocess.Popen([*acp, '--db', str(root / 'writes.db'), '--workspace-root', str(root),
                                 '--allow-write', '--endpoint', f'http://127.0.0.1:{server.server_port}'],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
     try:
@@ -329,7 +330,7 @@ with tempfile.TemporaryDirectory() as folder:
         process.wait(timeout=5)
         assert process.returncode == -9
 
-    recovery_base = [sys.argv[1], '--db', str(root / 'writes.db'), '--workspace-root', str(root),
+    recovery_base = [*acp, '--db', str(root / 'writes.db'), '--workspace-root', str(root),
                      '--allow-write', '--endpoint', f'http://127.0.0.1:{server.server_port}']
 
     def recovery(*arguments, succeeds=True, base=None):
@@ -353,7 +354,7 @@ with tempfile.TemporaryDirectory() as folder:
             body = json.dumps(snapshot)
             db.execute('UPDATE sessions SET revision=?,body=? WHERE id=?', (snapshot['revision'], body, key))
         before = len(requests)
-        process = subprocess.Popen([sys.argv[1], '--db', str(root / 'writes.db'), '--workspace-root', str(root),
+        process = subprocess.Popen([*acp, '--db', str(root / 'writes.db'), '--workspace-root', str(root),
                                     '--endpoint', f'http://127.0.0.1:{server.server_port}'],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
         try:
@@ -512,7 +513,7 @@ with tempfile.TemporaryDirectory() as folder:
         namespace='fixture', program=sys.executable,
         args=['-c', 'import sys; open(sys.argv[1], "a").write("start\\n"); sys.stdin.readline()', str(starts)],
         tools=[dict(name='lost', schema={'type': 'object'})])])))
-    external_base = [sys.argv[1], '--db', str(root / 'external.db'), '--extensions', str(extension),
+    external_base = [*acp, '--db', str(root / 'external.db'), '--extensions', str(extension),
                      '--endpoint', f'http://127.0.0.1:{server.server_port}']
     process = subprocess.Popen(external_base, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                bufsize=0, cwd=root)
@@ -548,7 +549,7 @@ with tempfile.TemporaryDirectory() as folder:
     recovery(*resolve, '--reason', 'stale', base=base, succeeds=False)
     assert starts.read_text().splitlines() == ['start']
 
-    # Exercise the actual ACP binary against two independent operator profiles.
+    # Exercise the ACP subcommand against two independent operator profiles.
     vision = ThreadingHTTPServer(('127.0.0.1', 0), Model)
     vision.requests = []
     threading.Thread(target=vision.serve_forever, daemon=True).start()
@@ -558,7 +559,7 @@ with tempfile.TemporaryDirectory() as folder:
                    model='fixture-' + name, vision=name == 'vision', context_window=32768, max_tokens=1024)
         for name, provider in [('text', server), ('vision', vision)]
     }))
-    process = subprocess.Popen([sys.argv[1], '--db', str(root / 'catalog.db'), '--workspace-root', str(root),
+    process = subprocess.Popen([*acp, '--db', str(root / 'catalog.db'), '--workspace-root', str(root),
                                 '--allow-write', '--models-file', str(catalog), '--profile', 'vision'],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
     try:

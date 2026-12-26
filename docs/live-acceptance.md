@@ -78,9 +78,9 @@ sh scripts/live-check.sh --dist /tmp/omega-dist --output /tmp/omega-two-protocol
 
 ## 真实 ACP 客户端人工验收
 
-`acp-config.json` 提供包内 `omega-acp` 绝对命令与独立数据库/工作区参数，**不是任何特定编辑器的通用配置格式**。先明确选择客户端名称和版本，再按该客户端的配置方式填入 command/args；不要直接复制未审阅配置到日常工作区。仅在生成的临时工作区启用写入。
+`acp-config.json` 的 `command` 是包内 `omega` 的绝对路径，`args` 以 `acp` 开头，后面跟独立数据库和工作区等参数。选择客户端和版本后，按客户端的格式填写这两个字段。不要直接复制未审阅配置到日常工作区。仅在生成的临时工作区启用写入。
 
-脚本取配置文件的第一种协议生成 `--protocol`、端点和模型参数，交接文件的环境变量表为空。使用 HTTPS 时通过编辑器的安全配置单独向 `omega-acp` 提供 `OMEGA_API_KEY`。固定同一编辑器版本，人工观察并保留以下六个场景的脱敏文本证据。
+脚本取配置文件的第一种协议生成 `--protocol`、端点和模型参数，交接文件的环境变量表为空。使用 HTTPS 时通过编辑器的安全配置单独向 `omega acp` 进程提供 `OMEGA_API_KEY`。固定同一编辑器版本，人工观察并保留以下六个场景的脱敏文本证据。
 
 1. `initialize`：客户端与 agent 初始化成功，记录双方版本及协商结果。
 2. `new_prompt`：创建会话、真实模型响应，记录会话 ID 和结果。

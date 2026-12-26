@@ -40,3 +40,21 @@ class Installation(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.build('1.9.0')
         self.assertFalse((self.prefix / 'bin').is_symlink())
+
+    def test_upgrade_from_legacy_install_preserves_verified_rollback(self):
+        legacy = ('omega', 'omega-tui', 'omega-acp', 'omega-evals')
+        for name in legacy:
+            binary = self.bins / name
+            binary.write_text('legacy')
+            binary.chmod(0o755)
+        install(self.prefix, self.bins, '1.9.0', legacy=True)
+        self.build('1.14.0')
+        active = self.prefix / 'bin'
+        self.assertEqual({f.name for f in active.iterdir()}, {'omega', 'checksums.json'})
+        select(self.prefix, '1.9.0')
+        self.assertEqual((active / 'omega-tui').read_text(), 'legacy')
+        select(self.prefix, '1.14.0')
+        (self.prefix / 'versions/1.9.0/omega-acp').write_text('changed')
+        with self.assertRaises(ValueError):
+            select(self.prefix, '1.9.0')
+        self.assertEqual((active / 'omega').read_text(), '1.14.0')

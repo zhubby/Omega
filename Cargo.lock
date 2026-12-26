@@ -1496,10 +1496,13 @@ version = "1.14.0"
 dependencies = [
  "clap",
  "omega",
+ "omega-acp",
+ "omega-evals",
  "omega-host",
  "omega-mcp",
  "omega-protocol",
  "omega-sqlite",
+ "omega-tui",
  "serde_json",
  "tempfile",
  "tokio",

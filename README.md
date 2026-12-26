@@ -25,27 +25,36 @@ Omega runs the loop between a model and your tools. Your application decides whi
 
 If a process stops halfway through a tool call, the most important question is whether the action already happened. With SQLite enabled, Omega saves the execution ticket before it calls the tool. On restart, it can replay a completed command, retry a safe call with its original key, or pause while you verify the result.
 
-## 1.14 integration
-
-[Download Omega 1.14.0 for Linux x86_64](https://github.com/zhubby/Omega/releases/tag/v1.14.0) and [verify the signed archives](docs/distribution-acceptance.md#verify). The binary bundle contains `omega`, `omega-acp`, `omega-tui`, and `omega-evals`. After verification, extract it into an empty directory and run `./bin/omega --help`.
-
-The [1.14 guide](docs/guide/roadmap-1.14.md) covers project rules, targeted checks, images, the full-screen editor, session trees and MCP discovery. See [model login](docs/guide/model-login.md), [terminal commands](crates/omega-tui/README.md), [extension packages](crates/omega-extensions/PACKAGES.md), and [paired evaluations](crates/omega-evals/README.md). Use `omega-evals --suite --trials 3` for the eight offline scenarios.
-
-## Earlier integration
-
-See the [upgrade guide](docs/guide/roadmap-1.9.md), [coding host](crates/omega-coding/README.md), [MCP configuration](crates/omega-mcp/README.md), and [extension protocol](crates/omega-extensions/README.md). Run a local terminal or exercise the editing workflow offline.
-
-```sh
-cargo run --locked --offline -p omega-tui -- --demo
-cargo run --locked --offline -p omega-evals -- --trials 3
-```
-
 ## Quick start
 
-Run the [order example](crates/omega/examples/order.rs) from the repository root with a Rust toolchain that supports the 2024 edition. The first command downloads the locked dependencies. The example then runs offline without a model server or API key.
+The current source builds one executable, `omega`. Run it without arguments to open the interactive terminal. To try it offline, build from the repository root and start the local echo demo.
 
 ```sh
 cargo fetch --locked
+cargo build --locked --offline -p omega-cli --bin omega
+./target/debug/omega --demo
+```
+
+Type `/help` for terminal commands and `/quit` to exit. After [installing Omega](docs/guide/roadmap-1.9.md#安装与回滚), you can use these commands from any directory.
+
+| Command | Purpose |
+| --- | --- |
+| `omega` or `omega tui` | Open the [interactive terminal](crates/omega-tui/README.md). |
+| `omega --id hello "Hello"` | Send one prompt to the configured model. Use a fresh ID for each new command. |
+| `omega models` | Inspect model profiles and [login status](docs/guide/model-login.md). |
+| `omega sessions list` | List saved sessions offline. |
+| `omega acp` | Start the [editor adapter](#editor-integration) over standard input and output. |
+| `omega evals --suite --trials 3` | Run all eight [offline evaluation scenarios](crates/omega-evals/README.md) three times each. |
+
+**Using the published release?** The [Omega 1.14.0 Linux x86_64 archive](https://github.com/zhubby/Omega/releases/tag/v1.14.0) predates this change. After [verifying the archive](docs/distribution-acceptance.md#verify), use its separate `omega-tui`, `omega-acp`, and `omega-evals` executables for those commands. The examples below use the current source.
+
+The [1.14 guide](docs/guide/roadmap-1.14.md) covers project rules, targeted checks, images, session trees and MCP discovery. See also the [coding host](crates/omega-coding/README.md), [MCP configuration](crates/omega-mcp/README.md), [extension protocol](crates/omega-extensions/README.md) and [extension packages](crates/omega-extensions/PACKAGES.md).
+
+### Try the Rust SDK
+
+Run the [order example](crates/omega/examples/order.rs) from the repository root with a Rust toolchain that supports the 2024 edition. After fetching the locked dependencies, the example runs offline without a model server or API key.
+
+```sh
 cargo run --locked --offline -p omega --example order
 ```
 
@@ -265,11 +274,11 @@ The last two arguments to `Subtask::new` reserve model turns and tool calls. Eac
 
 ## Editor integration
 
-Build the ACP v1 adapter and configure your editor to launch the absolute path to `target/release/omega-acp`. The editor communicates with this process over stdin and stdout. The regular `omega` CLI emits a different event format.
+Set your editor's command to the absolute path of `target/release/omega` and put `acp` first in its argument list, followed by any adapter options. The editor communicates over stdin and stdout using ACP v1. Omitting `acp` opens the terminal instead.
 
 ```sh
-cargo build --release --locked -p omega-acp
-./target/release/omega-acp --model qwen3 --endpoint http://127.0.0.1:18991 \
+cargo build --release --locked -p omega-cli --bin omega
+./target/release/omega acp --model qwen3 --endpoint http://127.0.0.1:18991 \
   --db "$HOME/omega-acp.db"
 ```
 
@@ -350,7 +359,7 @@ When ACP reports `-32003`, stop the ACP process using the database and pause oth
 
 ```sh
 acp_recovery() {
-  ./target/release/omega-acp --db /outside/project/omega-acp.db \
+  ./target/release/omega acp --db /outside/project/omega-acp.db \
     --workspace-root /absolute/project --allow-write \
     --endpoint http://127.0.0.1:18991 --model qwen3 recovery "$@"
 }
@@ -398,9 +407,9 @@ python3 -B -m unittest discover -s scripts/tests -q
 sh scripts/docs-check.sh
 ```
 
-The release check runs formatting, Clippy with warnings denied, workspace tests, and doctests in order. For focused checks, run `cargo test --locked --offline -p omega-acp --test stdio` or `cargo run --locked --offline -p omega-rig --example workspace`.
+The release check runs formatting, Clippy with warnings denied, workspace tests, and doctests in order. For focused checks, run `cargo test --locked --offline -p omega-cli --test stdio --test protocol_contract --test terminal` or `cargo run --locked --offline -p omega-rig --example workspace`.
 
-GitHub Actions runs on Linux x86_64. It audits the three lockfiles and checks Rust 1.97.1, compatibility with v1.0.0, and the workspace and standalone SDKs. It also builds the documentation, installs all four programs and runs the offline evaluation suite.
+GitHub Actions runs on Linux x86_64. It audits the three lockfiles and checks Rust 1.97.1, compatibility with v1.0.0, and the workspace and standalone SDKs. It also builds the documentation, installs `omega` and runs the offline evaluation suite.
 
 To exercise one persistent runtime with 1,000 sequential commands, run the [long-session workload](crates/omega-sqlite/examples/long_session.rs).
 
@@ -432,7 +441,7 @@ The workspace version is **1.14.0**. Omega uses the [Apache-2.0 license](LICENSE
 
 | Check | Command | What it verifies |
 | --- | --- | --- |
-| [Release candidate](docs/rc-acceptance.md) | `sh scripts/rc-check.sh --output /tmp/omega-rc` | Exports the source manifest, builds in a fresh target directory, and tests the copied CLI, ACP, and standalone SDK binaries, including restart and replay. |
+| [Release candidate](docs/rc-acceptance.md) | `sh scripts/rc-check.sh --output /tmp/omega-rc` | Exports the source manifest, builds in a fresh target directory, and tests the copied `omega` executable and standalone SDK host, including restart and replay. |
 | [Distribution](docs/distribution-acceptance.md) | `sh scripts/dist-check.sh --rc /tmp/omega-rc --output /tmp/omega-dist` | Validates a passing rehearsal on Linux x86_64, builds source and binary archives, unpacks them, and reruns the checks. |
 | [Live hosts](docs/live-acceptance.md) | `sh scripts/live-check.sh --dist /tmp/omega-dist --output /tmp/omega-live` | Checks package identity and prepares an ACP client handoff. Without the required live evidence it exits with code 2. |
 

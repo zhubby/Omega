@@ -2,7 +2,7 @@
 
 ## 使用范围
 
-工作区当前版本为 `1.14.0`。1.9.1 至 1.14 的能力在同一版本中交付，未分别创建公开版本或标签。下面的命令均面向本地、离线、可复核的开发验收。它们不发布包、不上传数据，也不会把离线模拟通过当成真实模型能力证明。
+1.9.1 至 1.14 的能力在 1.14.0 中交付，未分别创建公开版本或标签。下文命令面向当前源码。直接运行 `omega` 进入交互终端，也可显式运行 `omega tui`。在已发布的 [1.14.0 安装包](../distribution-acceptance.md#verify)中，终端、编辑器和评测仍使用 `omega-tui`、`omega-acp` 和 `omega-evals` 三个独立命令。
 
 通用门禁如下。依赖已经缓存时，所有 Cargo 命令加 `--offline --locked`。
 
@@ -10,7 +10,7 @@
 sh scripts/release-check.sh
 bash scripts/compat/verify.sh
 python3 -B -m unittest discover -s scripts/tests -q
-cargo run --locked --offline -p omega-evals -- --suite --trials 3
+cargo run --locked --offline -p omega-cli --bin omega -- evals --suite --trials 3
 ```
 
 本页中的 `cargo test -p ...` 是组件定向入口。完整 RC、分发包和真实模型入口分别见 [`docs/rc-acceptance.md`](../rc-acceptance.md)、[`docs/distribution-acceptance.md`](../distribution-acceptance.md) 和 [`docs/live-acceptance.md`](../live-acceptance.md)。模型登录和凭据生命周期见 [`model-login.md`](model-login.md)。
@@ -19,24 +19,24 @@ cargo run --locked --offline -p omega-evals -- --suite --trials 3
 
 | 版本 | 交付内容 | 主要入口 |
 | --- | --- | --- |
-| 1.9.1 | 八个编码场景、独立校验器、Omega/Pi 受限对照、四个可安装程序 | `cargo test -p omega-evals`、`python3 -B scripts/compare.py --omega target/debug/omega --evals target/debug/omega-evals --trials 3` |
+| 1.9.1 | 八个编码场景、独立校验器、Omega/Pi 受限对照 | `cargo test -p omega-evals`、`python3 -B scripts/compare.py --omega target/debug/omega --trials 3` |
 | 1.10 | 项目规则和技能授权、忽略规则、搜索和大文件修改、类型化检查 | `cargo test -p omega-host -p omega-coding --tests` |
 | 1.11 | 有序文本/图片块、模型目录、凭据隔离、四协议续接和会话内切换 | `cargo test -p omega-rig --test content -p omega-host --test settings` |
-| 1.12 | 结构化压缩、会话树和分支、全屏终端、队列编辑、审批预览 | `cargo test -p omega-runtime --test control -p omega-sqlite --test control -p omega-tui` |
+| 1.12 | 结构化压缩、会话树和分支、全屏终端、队列编辑、审批预览 | `cargo test -p omega-runtime -p omega-sqlite --test control`、`cargo test -p omega-cli --test terminal` |
 | 1.13 | MCP 可选服务、重连、资源和模板、按需工具搜索、扩展协议 2、离线扩展包 | `cargo test -p omega-mcp --test config --test http -p omega-extensions --test process`、`python3 -B scripts/tests/test_extension_packages.py -q` |
-| 1.14 | 四协议真实验收编排、安装升级回退、包完整性、ACP 和四产品 RC 门禁 | `python3 -B -m unittest discover -s scripts/tests -p 'test_live*.py' -q`、`python3 -B scripts/upgrade_check.py --old OLD --new NEW --output /tmp/omega-upgrade` |
+| 1.14 | 四协议真实验收编排、安装升级回退、包完整性、ACP 和 RC 门禁 | `python3 -B -m unittest discover -s scripts/tests -p 'test_live*.py' -q`、`python3 -B scripts/upgrade_check.py --old OLD --new NEW --output /tmp/omega-upgrade` |
 
 ## E 评测与交付清单
 
 ### E1 场景集和独立校验
 
-`omega-evals` 将任务描述、临时仓库、固定执行器和独立校验器分开。八个场景覆盖单文件、跨文件、大文件、项目规则、指定测试、拒绝写入、中断恢复和长上下文。校验器读取实际文件、事件和工具结果，忽略助手自称的成功。每个场景都有错误结果反例。
+`omega evals` 将任务描述、临时仓库、固定执行器和独立校验器分开。八个场景覆盖单文件、跨文件、大文件、项目规则、指定测试、拒绝写入、中断恢复和长上下文。校验器读取实际文件、事件和工具结果，忽略助手自称的成功。每个场景都有错误结果反例。
 
 ```sh
 cargo test --offline --locked -p omega-evals
-cargo build --offline --locked -p omega-evals -p omega-cli
-./target/debug/omega-evals --suite --trials 3
-./target/debug/omega-evals --fixtures > /tmp/omega-fixtures.json
+cargo build --offline --locked -p omega-cli --bin omega
+./target/debug/omega evals --suite --trials 3
+./target/debug/omega evals --fixtures > /tmp/omega-fixtures.json
 ```
 
 ### E2 同条件对照
@@ -45,18 +45,18 @@ cargo build --offline --locked -p omega-evals -p omega-cli
 
 ```sh
 python3 -B scripts/compare.py --omega target/debug/omega \
-  --evals target/debug/omega-evals --trials 3 > /tmp/omega-paired.json
+  --trials 3 > /tmp/omega-paired.json
 # 真实本地服务
 python3 -B scripts/compare.py --omega target/debug/omega \
-  --evals target/debug/omega-evals --live --port "$MODEL_PORT" \
+  --live --port "$MODEL_PORT" \
   --model "$MODEL_ID" --trials 3 > /tmp/omega-paired-live.json
 ```
 
 报告中的 `recovery` 和 `long-context` 属于宿主特有的非配对项。离线通过只能说明夹具可复现，不能说明任务成功率、费用或速度领先。
 
-### E3 四产品清单、升级和包
+### E3 安装、升级和打包
 
-`install.py` 管理 `omega`、`omega-acp`、`omega-tui` 和 `omega-evals`。先完成 RC，再验证分发包、升级、回滚、数据库备份恢复和签名方案。当前只验收 Linux x86_64。
+`install.py` 只安装 `omega`。验收脚本对同一个文件分别运行 CLI、`omega acp`、`omega tui` 和 `omega evals` 检查。先完成 RC，再验证分发包、升级、回滚、数据库备份恢复和签名方案。当前只验收 Linux x86_64。
 
 ```sh
 sh scripts/rc-check.sh --output /tmp/omega-rc-1.14
@@ -143,7 +143,7 @@ cargo test --offline --locked -p omega-rig --test content
 
 ```sh
 cargo test --offline --locked -p omega-host --test settings
-cargo test --offline --locked -p omega-acp --test stdio
+cargo test --offline --locked -p omega-cli --test stdio --test protocol_contract
 ```
 
 ## S 长会话和终端
@@ -168,11 +168,11 @@ cargo test --offline --locked -p omega-cli --test workflow
 
 ### S3 终端编辑器
 
-`omega-tui` 分离编辑器、事件消费和渲染，提供全屏与行式模式、多行粘贴、中文 grapheme 编辑、历史搜索、路径补全、`@文件` 和工具输出折叠。全屏测试使用真实伪终端验证缩放、长行和取消。
+`omega tui` 分离编辑器、事件消费和渲染，提供全屏与行式模式、多行粘贴、中文 grapheme 编辑、历史搜索、路径补全、`@文件` 和工具输出折叠。全屏测试使用真实伪终端验证缩放、长行和取消。
 
 ```sh
-cargo test --offline --locked -p omega-tui
-python3 -B crates/omega-tui/tests/pty.py target/debug/omega-tui
+cargo test --offline --locked -p omega-cli --test terminal
+python3 -B apps/cli/tests/pty.py "$PWD/target/debug/omega"
 ```
 
 ### S4 交互控制
@@ -180,8 +180,8 @@ python3 -B crates/omega-tui/tests/pty.py target/debug/omega-tui
 终端支持会话树、模型选择、图片路径与剪贴板、上下文用量、审批变更预览、纠偏、撤回、取消和可编辑输入队列。每条输入至多交付一次，预览绑定票据，恢复后无重复写入。
 
 ```sh
-cargo test --offline --locked -p omega-tui
-cargo test --offline --locked -p omega-acp --test stdio
+cargo test --offline --locked -p omega-cli --test terminal
+cargo test --offline --locked -p omega-cli --test stdio --test protocol_contract
 ```
 
 ## I MCP 与扩展
@@ -208,7 +208,7 @@ cargo test --offline --locked -p omega-mcp --test config --test http
 
 ```sh
 cargo test --offline --locked -p omega-extensions --test process
-cargo test --offline --locked -p omega-tui
+cargo test --offline --locked -p omega-cli --test terminal
 ```
 
 ### I4 扩展包安装和回退
