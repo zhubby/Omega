@@ -331,7 +331,7 @@ impl Terminal {
                 &self.opts.model
             });
         let mut title = format!(
-            "Ω  Omega {} · {} · {}",
+            "{} · {} · {}",
             env!("CARGO_PKG_VERSION"),
             self.opts.session,
             profile
