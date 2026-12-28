@@ -11,7 +11,7 @@ use omega::{
     ScriptedModel, Session, ToolSpec, async_trait,
 };
 use omega_sqlite::SqliteStore;
-use rusqlite::{Connection, ErrorCode};
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -84,14 +84,10 @@ fn archive_with_a_gap_is_rejected() {
 }
 
 #[test]
-fn exclusive_database_lock_blocks_another_process_until_release() {
+fn concurrent_database_open_is_allowed_across_processes() {
     const PROBE: &str = "OMEGA_LOCK_PROBE_DB";
-    const BUSY: i32 = 71;
     if let Some(path) = std::env::var_os(PROBE) {
         match SqliteStore::open_existing(path) {
-            Err(error) if error.sqlite_error_code() == Some(ErrorCode::DatabaseBusy) => {
-                std::process::exit(BUSY);
-            }
             Err(error) => panic!("unexpected SQLite error: {error}"),
             Ok(store) => assert_eq!(store.load("session").unwrap().runs.len(), 2),
         }
@@ -105,7 +101,7 @@ fn exclusive_database_lock_blocks_another_process_until_release() {
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "exclusive_database_lock_blocks_another_process_until_release",
+                "concurrent_database_open_is_allowed_across_processes",
             ])
             .env(PROBE, &path)
             .status()
@@ -113,7 +109,7 @@ fn exclusive_database_lock_blocks_another_process_until_release() {
             .code()
     };
     let owner = SqliteStore::open_existing(&path).unwrap();
-    assert_eq!(probe(), Some(BUSY));
+    assert_eq!(probe(), Some(0));
     drop(owner);
     assert_eq!(probe(), Some(0));
 }

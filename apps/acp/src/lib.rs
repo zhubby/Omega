@@ -30,7 +30,7 @@ pub struct Options {
     model: String,
     #[command(flatten)]
     host: HostOptions,
-    #[arg(long, default_value = "omega-acp.db")]
+    #[arg(long, default_value = "omega.db")]
     db: PathBuf,
     #[arg(long, global = true)]
     workspace_root: Option<PathBuf>,

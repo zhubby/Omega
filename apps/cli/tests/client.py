@@ -371,7 +371,10 @@ with tempfile.TemporaryDirectory() as folder:
                 assert reply['id'] == number and reply['error']['code'] == -32003, reply
             assert len(requests) == before
             assert (root / 'note.txt').read_text() == 'NOTE_CONTENT'
-            recovery('list', succeeds=False)
+            # WAL permits recovery inspection while the ACP writer process is
+            # still open. The list is a read-only snapshot of the pending run.
+            listed = recovery('list')
+            assert len(listed) == 1 and listed[0]['sessionId'] == session, listed
         finally:
             process.stdin.close()
             process.wait(timeout=5)

@@ -1,10 +1,15 @@
 # Storage and Compatibility
 
-`omega-sqlite` stores sessions with revision checks and exclusive single-process access.
+`omega-sqlite` stores sessions with revision checks in a SQLite database that can
+be shared by the CLI, TUI, ACP, and SDK hosts running in separate processes.
+The adapter enables SQLite WAL mode. Readers continue while another process
+commits, and write transactions wait briefly for a concurrent writer before
+returning a storage error. Revision checks still reject stale snapshots, so
+concurrent writers cannot silently overwrite one another.
 
 For offline inspection and backup verification, use `SqliteStore::open_read_only(path)`.
 It opens an existing database with SQLite's read-only and `query_only` flags, so it does
-not take the writer's exclusive lock or create a missing file. `SqliteStore::verify()`
+not create a missing file or block WAL writers. `SqliteStore::verify()`
 loads and recovery-checks every session and returns the number of valid sessions. A
 read-only store cannot commit changes.
 

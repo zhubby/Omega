@@ -1,6 +1,6 @@
 use omega_core::Event;
 use omega_runtime::{Error, Record, RunStore, Session, SessionPage};
-use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use std::{path::Path, sync::Mutex};
 
 pub const SNAPSHOT_VERSION: u32 = 3;
@@ -23,8 +23,10 @@ pub struct SessionSummary {
     pub event_count: usize,
 }
 
-// A writer owns an exclusive SQLite connection. A validated revision is valid
-// until the next write through this store. Read-only connections never cache.
+// Each process owns its own connection. SQLite WAL allows readers and writers
+// from CLI, TUI and ACP to share one database file. A validated revision is
+// valid until the next write through this store. Read-only connections never
+// cache.
 pub struct SqliteStore(
     Mutex<Connection>,
     Mutex<std::collections::HashMap<String, i64>>,
@@ -262,25 +264,27 @@ impl SqliteStore {
         )
     }
 
-    /// Open an existing database for offline inspection without taking the
-    /// writer's exclusive SQLite lock. The returned store rejects writes at
+    /// Open an existing database for offline inspection without taking a
+    /// SQLite writer lock. The returned store rejects writes at
     /// the SQLite connection level as well as through the public read APIs.
     pub fn open_read_only(path: impl AsRef<Path>) -> rusqlite::Result<Self> {
         let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        db.busy_timeout(std::time::Duration::ZERO)?;
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.execute_batch("PRAGMA query_only=ON;")?;
         Ok(Self(Mutex::new(db), Default::default(), false))
     }
 
     fn initialize(db: Connection, create_schema: bool) -> rusqlite::Result<Self> {
-        db.busy_timeout(std::time::Duration::ZERO)?;
-        db.execute_batch(
-            "PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; BEGIN EXCLUSIVE;",
-        )?;
+        // WAL permits concurrent readers and independent process connections.
+        // A short busy timeout lets a writer wait for the other process's
+        // commit instead of failing spuriously with SQLITE_BUSY.
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")?;
         if create_schema {
-            db.execute_batch("CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,revision INTEGER NOT NULL, body TEXT NOT NULL CHECK(json_valid(body)),version INTEGER NOT NULL DEFAULT 1);")?;
+            db.execute_batch(
+                "CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,revision INTEGER NOT NULL, body TEXT NOT NULL CHECK(json_valid(body)),version INTEGER NOT NULL DEFAULT 1);",
+            )?;
         }
-        db.execute_batch("COMMIT;")?;
         Ok(Self(Mutex::new(db), Default::default(), true))
     }
 
@@ -315,7 +319,11 @@ impl SqliteStore {
         };
         let body = serde_json::to_string(&head).map_err(|_| Error::Storage)?;
         let mut db = self.0.lock().map_err(|_| Error::Storage)?;
-        let tx = db.transaction().map_err(|_| Error::Storage)?;
+        // Serialize only the write transaction. Reads from other processes
+        // continue while this transaction is preparing its snapshot.
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| Error::Storage)?;
         let current = read_row(&tx, key)?;
         if (origin.is_some() && current.is_some())
             || current.as_ref().map_or(0, |row| row.revision) != next.revision - 1

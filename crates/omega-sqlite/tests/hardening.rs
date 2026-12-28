@@ -85,9 +85,10 @@ fn read_only_open_supports_backup_verification_without_a_writer_lock() {
         ]),
     );
     writer.commit("s", &session).unwrap();
-    // The writer uses an exclusive SQLite lock by design. Close it before
-    // opening inspection connections. Read-only inspection itself acquires no
-    // writer lock and multiple readers can inspect the same database.
+    // Close the writer before opening inspection connections to keep this
+    // backup-style check independent of active application work. Read-only
+    // inspection itself acquires no writer lock and multiple readers can
+    // inspect the same database.
     drop(writer);
     let read_only = SqliteStore::open_read_only(&path).unwrap();
     let second_read_only = SqliteStore::open_read_only(&path).unwrap();

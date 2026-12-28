@@ -279,7 +279,7 @@ Set your editor's command to the absolute path of `target/release/omega` and put
 ```sh
 cargo build --release --locked -p omega-cli --bin omega
 ./target/release/omega acp --model qwen3 --endpoint http://127.0.0.1:18991 \
-  --db "$HOME/omega-acp.db"
+  --db "$HOME/omega.db"
 ```
 
 The adapter defaults to OpenAI Chat. Use `--protocol` to select Messages, Responses or Gemini. It accepts newline-delimited JSON-RPC messages up to 4 MiB per line. Start with `initialize`, then use `session/new` or `session/load`. Send text or embedded text resources through `session/prompt` and listen for `session/update`. Use `session/cancel` to request cancellation. Pass an empty `mcpServers` array. The adapter does not fetch resource links or expose a shell.
@@ -341,7 +341,7 @@ An external writer can still change the file between the final check and rename.
 
 ## Recovery
 
-The default store lives in memory. To survive a restart, add the [SQLite adapter](crates/omega-sqlite/src/lib.rs) to your host and pass `.store(Arc::new(SqliteStore::open(path)?))` to the builder. Give one host exclusive access to each database. Store it outside the working tree in a protected directory. Conversations, tool results, and prepared file contents are stored in plaintext.
+The default store lives in memory. To survive a restart, add the [SQLite adapter](crates/omega-sqlite/src/lib.rs) to your host and pass `.store(Arc::new(SqliteStore::open(path)?))` to the builder. CLI, TUI, ACP, and SDK hosts can share one database from separate processes. SQLite WAL and revision checks coordinate concurrent readers and writers. Store it outside the working tree in a protected directory. Conversations, tool results, and prepared file contents are stored in plaintext.
 
 Restart with the same session, input, and command ID. Use `Builder::version` to identify the model, workflow, target, and policy. Set `ToolSpec::binding` to identify the tool implementation. Keep the context budget, summarizer settings, retrieval sources, and skill order and contents consistent. A configuration mismatch on an unfinished run returns `Configuration`.
 
@@ -359,7 +359,7 @@ When ACP reports `-32003`, stop the ACP process using the database and pause oth
 
 ```sh
 acp_recovery() {
-  ./target/release/omega acp --db /outside/project/omega-acp.db \
+  ./target/release/omega acp --db /outside/project/omega.db \
     --workspace-root /absolute/project --allow-write \
     --endpoint http://127.0.0.1:18991 --model qwen3 recovery "$@"
 }

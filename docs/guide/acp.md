@@ -4,7 +4,7 @@ The `omega acp` subcommand serves the Agent Client Protocol over JSON Lines. ACP
 
 ```sh
 cargo build --locked --offline -p omega-cli --bin omega
-./target/debug/omega acp --db omega-acp.db --model-timeout 90 --tool-timeout 15
+./target/debug/omega acp --db omega.db --model-timeout 90 --tool-timeout 15
 ```
 
 In your editor, set the command to the absolute path of `omega` and put `acp` first in the arguments. If you used the separate adapter in 1.14.0, keep your original database and workspace options after `acp`.
@@ -12,7 +12,7 @@ In your editor, set the command to the absolute path of `omega` and put `acp` fi
 ```json
 {
   "command": "/absolute/path/to/omega",
-  "args": ["acp", "--db", "/absolute/path/to/omega-acp.db"]
+  "args": ["acp", "--db", "/absolute/path/to/omega.db"]
 }
 ```
 
