@@ -1,5 +1,5 @@
 use omega::*;
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -36,7 +36,7 @@ fn reopen_while_joining_preserves_ticket_and_parent_result() {
         host.block_on(async {
             let model = ScriptedModel::new([vec![Frame::Text("parent".into()), Frame::Done]]);
             let child_model = ScriptedModel::new([vec![Frame::Call(Call { id:"c".into(), name:"write".into(), args:json!({}) }), Frame::Done]]);
-            let runtime = Runtime::builder(RoutedModel { root: model.clone(), child: child_model.clone() }).store(Arc::new(SqliteStore::open(dir.path().join("db")).unwrap()))
+            let runtime = Runtime::builder(RoutedModel { root: model.clone(), child: child_model.clone() }).store(Arc::new(JsonlStore::open(dir.path().join("sessions")).unwrap()))
                 .tool(ToolSpec::new("write", json!({})), Never).policy(|_: &Call| true).approval("user", 600).build().unwrap();
             let root = runtime.start("s", "root", "main").unwrap();
             if attempt == 0 {

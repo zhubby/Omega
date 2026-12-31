@@ -20,12 +20,12 @@
 
 ```text
 宿主 / CLI / 服务 / ACP → omega → omega-runtime → omega-core
-宿主按需装配              omega-{rig,sqlite} → omega-core
+宿主按需装配              omega-{rig,jsonl} → omega-core
                          omega-mcp → omega-runtime → omega-core
 ```
 
 - `omega-core` 拥有领域类型、端口、状态转换和不变量。`decide(state, input)` 产生待提交事件与动作，`apply(state, event)` 只更新状态。时间、ID、策略结果和外部响应均由驱动器作为数据传入。重放只调用 `apply`。
-- `omega-runtime` 拥有任务生命周期、队列、限流、取消和动作分发。每个活动会话一个有界邮箱和单写者，不跨网络调用持有数据库事务。不同会话共享模型和工具并发额度。
+- `omega-runtime` 拥有任务生命周期、队列、限流、取消和动作分发。每个活动会话一个有界邮箱和单写者，不跨网络调用持有会话目录事务。不同会话共享模型和工具并发额度。
 - `omega` 提供 Builder、默认内存配置、`RunHandle` 和稳定重导出。宿主拥有 Tokio runtime。适配器由宿主注入，默认依赖树不含 SQL、HTTP、MCP 或 UI。先以模块承载策略和上下文，遇到独立依赖或发布周期再拆包。
 
 `Session` 保存有序对话。`Run` 表示一次用户目标，可跨多轮推理。`Turn` 对应一次模型响应及其工具批次。`CallId` 标识逻辑调用，`AttemptId` 标识每次尝试。供应商调用 ID 单独保存，用于原协议回填。首版每个会话限一个活动 Run，第二次启动返回 `Busy`，显式追加指令走 `steer`。
@@ -66,7 +66,7 @@
 
 ## 持久化与故障语义
 
-SQLite 模式使用 WAL 支持 CLI、TUI、ACP 和 SDK 主机的多进程共享，数据库事务内检查会话修订号。事件包含 `schema_version`、`session_id`、单调 `seq`、`run_id` 和关联 ID。历史是事实来源，快照只是加速缓存。内存模式复用相同契约，仅支持进程内恢复。
+JSONL 模式使用 WAL 支持 CLI、TUI、ACP 和 SDK 主机的多进程共享，会话目录事务内检查会话修订号。事件包含 `schema_version`、`session_id`、单调 `seq`、`run_id` 和关联 ID。历史是事实来源，快照只是加速缓存。内存模式复用相同契约，仅支持进程内恢复。
 
 | 中断位置 | 恢复行为 |
 | --- | --- |
@@ -85,7 +85,7 @@ SQLite 模式使用 WAL 支持 CLI、TUI、ACP 和 SDK 主机的多进程共享�
 | 异步与取消 | `tokio`、`tokio-util`、`futures` | 执行顺序、取消语义与并发配额 |
 | 类型和校验 | `serde`、`serde_json`、`schemars`、`jsonschema`、`thiserror` | 消息版本、错误分类、工具模式兼容性 |
 | 模型 | `rig-core` 的模型层 | 映射能力、原始调用 ID、结束原因。仅在契约测试证明缺口后引入厂商 SDK |
-| 存储 | `sqlx` 的 SQLite 和迁移功能 | 原子提交、版本冲突与恢复规则 |
+| 存储 | `sqlx` 的 JSONL 和迁移功能 | 原子提交、版本冲突与恢复规则 |
 | 协议与诊断 | `rmcp`、`tracing`、`secrecy` | 信任边界、脱敏字段白名单、关联 ID |
 | 测试 | `proptest`、`tempfile`、`wiremock`、Tokio 虚拟时间 | 脚本模型、故障点与跨实现契约 |
 
@@ -95,11 +95,11 @@ SQLite 模式使用 WAL 支持 CLI、TUI、ACP 和 SDK 主机的多进程共享�
 
 - [x] **M11，ACP 状态与事件回放。** 增加无副作用的会话状态查询和有界事件游标，支持客户端断线后从持久事件重建视图；不引入多实例接管、事件压缩或分布式租约。
 - [x] **M12，上下文预算与裁剪报告。** 保持工具批次原子性，记录预算、保留区段与摘要是否加入，并通过 ACP 状态暴露解释信息；不引入检索或摘要模型。
-- [x] **M13，受限检索与上下文来源边界。** 通过只读 `ContextSource` 注入确定性本地 literal 检索；命中结果计入同一字符预算并写入 `ContextReport`，不联网、不改事件、不引入向量数据库或跨会话记忆。
+- [x] **M13，受限检索与上下文来源边界。** 通过只读 `ContextSource` 注入确定性本地 literal 检索；命中结果计入同一字符预算并写入 `ContextReport`，不联网、不改事件、不引入向量会话目录或跨会话记忆。
 - [x] **M14，Skills 可解释性报告。** 通过 `ContextReport.skills` 暴露实际启用 Skill 的顺序、元数据、SHA-256 指纹和工具白名单；未启用 Skill 仍只属于目录发现结果，不进入模型上下文或运行报告。
 - [x] **M15，子任务树状态与预算报告。** 通过 SDK 和 ACP 只读接口暴露已持久化的子任务树、阶段、结果及推理/工具预算；不启动、重试、取消任务，不改变现有调度与恢复语义。
 - [x] **M16，公共契约冻结。** 冻结 `RunStatus` 与 ACP phase 的公共字符串，导出 SDK 报告类型，并为新增快照字段提供兼容默认值；不重命名已有 serde 字段、不改变恢复语义或引入新业务能力。
-- [x] **M17，持久化与恢复硬化。** SQLite 快照显式版本化，兼容读取旧版本并拒绝未知未来版本；恢复入口校验事件可重放性并分类中间态，非幂等外部副作用继续要求核对；不引入多实例接管、自动修复或新的协议字段。
+- [x] **M17，持久化与恢复硬化。** JSONL 快照显式版本化，兼容读取旧版本并拒绝未知未来版本；恢复入口校验事件可重放性并分类中间态，非幂等外部副作用继续要求核对；不引入多实例接管、自动修复或新的协议字段。
 - [x] **M18，ACP/CLI 协议稳定。** 通过 `omega-protocol` 共享 ACP 版本、初始化响应、错误码和 CLI 退出码；保留旧 ACP 字段并增加机器可判断错误名称，CLI 提供 `--json` 模式；不改变 Runtime 语义或传输层。
 - [x] **M19，发布候选与稳定性门禁。** 固定快照、SDK 报告与 ACP 契约样本，验证 CLI 审批/外部核对和零重复工具调用；提供单命令离线锁定依赖门禁及 RC 清单，不提升正式版本或修改运行语义。
 - [x] **M20，RC 宿主验收与交付预检。** 从明确清单导出独立源码，使用全新 target 构建并迁移 release SDK/CLI/ACP 产物，验证宿主及重启恢复；记录超时、失败、源码身份与未验证的公开发布条件，不提升版本或上传产物。本机 Darwin arm64 的 15 阶段演练已通过，见 [验收记录](rc-acceptance.md)。
@@ -108,7 +108,7 @@ SQLite 模式使用 WAL 支持 CLI、TUI、ACP 和 SDK 主机的多进程共享�
 - [x] **M23，候选版本验收与 1.0.0 发布。** [1.0.0](https://github.com/zhubby/Omega/releases/tag/v1.0.0) 是早期的公开版本。1.14.0 的 Linux x86_64 支持范围、许可证、渠道、维护者确认和签名复核见[发布清单](release-approval-checklist.md)。
 - [x] **M0，验证依赖边界。** 在 `examples/provider_probe` 用本地响应夹具验证 Rig 对交错调用、断流、取消、用量和供应商附加数据的保真度。见[锁定版本与验证范围](https://github.com/zhubby/Omega/blob/main/README.md#provider-compatibility)。
 - [x] **M1，离线最小闭环。** 交付 `crates/omega-core`、`crates/omega-runtime`、`crates/omega` 和内存存储。脚本模型先查询订单再回答。验证两轮推理、一次工具执行、唯一终态和零网络访问。用属性测试验证重放不会调用模型或工具。
-- [x] **M2，审批与恢复。** 加入 `crates/omega-sqlite` 和 `tests/recovery.rs`。在每个提交边界终止子进程并重启。覆盖重复批准、过期、取消竞争、修订冲突、订阅补读和不可确认写入。内存与 SQLite 跑同一套存储契约。
+- [x] **M2，审批与恢复。** 加入 `crates/omega-jsonl` 和 `tests/recovery.rs`。在每个提交边界终止子进程并重启。覆盖重复批准、过期、取消竞争、修订冲突、订阅补读和不可确认写入。内存与 JSONL 跑同一套存储契约。
 - [x] **M3，真实接入。** 交付 `crates/omega-rig`，使用两种模型协议运行同一工具场景。日常 CI 使用脱敏夹具，在线测试显式启用。增加受限工作区写入示例，验证更换执行后端无需改动循环，拒绝时后端调用数为零。
 - [x] **M4，外部扩展。** 交付 `crates/omega-mcp` 和薄 CLI。验证远端工具重名、断连、模式变化、审批与恢复。用第二个宿主复用 SDK，验证 UI 断开不会取消运行。
 

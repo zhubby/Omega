@@ -7,6 +7,7 @@ fn omega(args: &[&str]) -> Output {
     Command::new(support::binary())
         .args(args)
         .current_dir(dir.path())
+        .env("OMEGA_SESSION_DIR", "sessions")
         .output()
         .unwrap()
 }
@@ -44,12 +45,13 @@ fn mode_names_remain_valid_one_shot_prompts() {
                 "phase": "Ready", "cancelled": false, "config": "old"
             }]
         })).unwrap();
-        omega_sqlite::SqliteStore::open(dir.path().join("omega.db"))
+        omega_jsonl::JsonlStore::open(dir.path().join("sessions"))
             .unwrap()
             .commit(name, &snapshot)
             .unwrap();
         let output = Command::new(support::binary())
             .current_dir(dir.path())
+            .env("OMEGA_SESSION_DIR", "sessions")
             .args(["--session", name, "--id", "saved", name])
             .output()
             .unwrap();

@@ -192,7 +192,7 @@ impl Task {
 pub struct Fixture {
     pub root: PathBuf,
     pub checks: PathBuf,
-    pub db: PathBuf,
+    pub session_dir: PathBuf,
     _dir: tempfile::TempDir,
 }
 
@@ -228,7 +228,7 @@ impl Fixture {
         Ok(Self {
             root,
             checks,
-            db: base.join("db"),
+            session_dir: base.join("sessions"),
             _dir: dir,
         })
     }

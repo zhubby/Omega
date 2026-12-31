@@ -1,13 +1,13 @@
 #![cfg(unix)]
 
-//! Exercise the actual SQLite command boundary, including a fresh runtime
+//! Exercise the actual JSONL command boundary, including a fresh runtime
 //! created after the first write and the second permission request.
 use omega::{
     Call, CancellationToken, Event, Frame, Model, ModelRequest, ModelStream, Outcome, Phase,
     RunHandle, Runtime, ScriptedModel, Ticket,
 };
 use omega_coding::{CodingHost, is_coding_tool};
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use serde_json::{Value, json};
 use std::{fs, os::unix::fs::MetadataExt, path::Path, sync::Arc, time::Duration};
 use tokio::time::timeout;
@@ -130,7 +130,7 @@ test "$(cat a.txt)" = 5 && test "$(cat b.txt)" = 6"#;
             .to_string(),
         )
         .unwrap();
-        let db = directory.path().join("runs.db");
+        let session_dir = directory.path().join("sessions");
         let denied = scenario == "reject";
         let answer = if denied {
             "a.txt changed, b.txt denied, tests still fail"
@@ -151,7 +151,7 @@ test "$(cat a.txt)" = 5 && test "$(cat b.txt)" = 6"#;
                         .allow_write()
                         .with_checks_file(&checks)
                         .unwrap();
-                    let store = Arc::new(SqliteStore::open(&db).unwrap());
+                    let store = Arc::new(JsonlStore::open(&session_dir).unwrap());
                     let runtime = host
                         .register(
                             Runtime::builder(Repair)
@@ -245,7 +245,7 @@ fn large_edit_ticket_requires_the_original_catalog_and_survives_reopen() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("repo");
     fs::create_dir(&root).unwrap();
-    let db = directory.path().join("runs.db");
+    let session_dir = directory.path().join("sessions");
     let contents = format!("{}version = 1\n", "// 模块\n".repeat(30_000));
     fs::write(root.join("file"), &contents).unwrap();
     let mut key = None;
@@ -261,7 +261,7 @@ fn large_edit_ticket_requires_the_original_catalog_and_survives_reopen() {
                 ScriptedModel::new([vec![Frame::Text("finished".into()),Frame::Done]])
             };
             let runtime=host.register(Runtime::builder(model.clone())
-                .store(Arc::new(SqliteStore::open(&db).unwrap()))
+                .store(Arc::new(JsonlStore::open(&session_dir).unwrap()))
                 .approval("owner",120)
                 .policy(|c:&Call|is_coding_tool(&c.name)))
                 .build().unwrap();

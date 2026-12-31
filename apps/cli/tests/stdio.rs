@@ -51,17 +51,17 @@ fn write_mode_requires_an_explicit_workspace() {
 }
 
 #[test]
-fn recovery_never_creates_a_missing_database() {
+fn recovery_never_creates_a_missing_session_directory() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("missing.db");
+    let path = dir.path().join("missing-sessions");
     let output = acp()
-        .arg("--db")
+        .arg("--session-dir")
         .arg(&path)
         .arg("--workspace-root")
         .arg(dir.path())
         .args(["--allow-write", "recovery", "list"])
         .output()
         .unwrap();
-    assert!(!path.exists(), "recovery created a new database");
+    assert!(!path.exists(), "recovery created a new session directory");
     assert!(!output.status.success());
 }

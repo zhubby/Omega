@@ -1,6 +1,6 @@
 //! Interleave independent short sessions with a long session on one writer.
 use omega::{CancellationToken, Frame, Model, ModelRequest, ModelStream, Outcome, Runtime};
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use std::{sync::Arc, time::Instant};
 struct Answer;
 impl Model for Answer {
@@ -14,7 +14,7 @@ impl Model for Answer {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
-    let store = Arc::new(SqliteStore::open(dir.path().join("sessions.db"))?);
+    let store = Arc::new(JsonlStore::open(dir.path().join("sessions"))?);
     let rt = Runtime::builder(Answer)
         .history_window(16)
         .store(store.clone())

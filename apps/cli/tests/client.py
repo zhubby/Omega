@@ -1,10 +1,10 @@
 import json
 import select
-import sqlite3
 import subprocess
 import sys
 import tempfile
 import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -121,7 +121,7 @@ with tempfile.TemporaryDirectory() as folder:
     (root / 'note.txt').write_text('NOTE_CONTENT')
     params = dict(cwd=str(root), mcpServers=[])
     trace_path = root / 'timeout.jsonl'
-    process = subprocess.Popen([*acp, '--db', str(root / 'timeout.db'),
+    process = subprocess.Popen([*acp, '--session-dir', str(root / 'timeout-sessions'),
                                 '--trace-file', str(trace_path),
                                 '--endpoint', f'http://127.0.0.1:{server.server_port}',
                                 '--model-timeout', '1', '--tool-timeout', '2'],
@@ -156,7 +156,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert events['run_driver_finished']['fields']['status'] == 'failed'
 
     for attempt in range(3):
-        process = subprocess.Popen([*acp, '--db', str(root / 'sessions.db'), '--workspace-root', str(root),
+        process = subprocess.Popen([*acp, '--session-dir', str(root / 'sessions'), '--workspace-root', str(root),
                                     '--endpoint', f'http://127.0.0.1:{server.server_port}'],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
         try:
@@ -286,7 +286,7 @@ with tempfile.TemporaryDirectory() as folder:
             process.wait(timeout=5)
             assert process.returncode == (-9 if attempt == 1 else 0)
 
-    process = subprocess.Popen([*acp, '--db', str(root / 'writes.db'), '--workspace-root', str(root),
+    process = subprocess.Popen([*acp, '--session-dir', str(root / 'writes-sessions'), '--workspace-root', str(root),
                                 '--allow-write', '--endpoint', f'http://127.0.0.1:{server.server_port}'],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
     try:
@@ -330,7 +330,7 @@ with tempfile.TemporaryDirectory() as folder:
         process.wait(timeout=5)
         assert process.returncode == -9
 
-    recovery_base = [*acp, '--db', str(root / 'writes.db'), '--workspace-root', str(root),
+    recovery_base = [*acp, '--session-dir', str(root / 'writes-sessions'), '--workspace-root', str(root),
                      '--allow-write', '--endpoint', f'http://127.0.0.1:{server.server_port}']
 
     def recovery(*arguments, succeeds=True, base=None):
@@ -339,22 +339,29 @@ with tempfile.TemporaryDirectory() as folder:
         assert (completed.returncode == 0) == succeeds, (arguments, completed.stdout, completed.stderr)
         return json.loads(completed.stdout) if succeeds else None
 
-    pending_snapshot = None
+    # Reproduce a crash at a specific checkpoint while the writer is stopped.
+    # Keep the header, projected messages and original ancestry exactly as written.
+    journal, = (root / 'writes-sessions').glob('*.jsonl')
+
+    def checkpoint(contents):
+        assert contents.endswith(b'\n')
+        prefix, tail = contents[:-1].rsplit(b'\n', 1)
+        entry = json.loads(tail)
+        assert entry['type'] == 'custom' and entry['customType'] == 'omega.run'
+        return prefix + b'\n', entry
+
+    def interrupted(contents, phase):
+        prefix, entry = checkpoint(contents)
+        run = entry['data']['runs'][-1]
+        run['phase'] = {phase: run['phase']['Waiting']}
+        journal.write_bytes(prefix + json.dumps(entry).encode() + b'\n')
+
+    pending_snapshot = journal.read_bytes()
     for phase in ['Executing', 'Reconcile']:
-        with sqlite3.connect(root / 'writes.db') as db:
-            key, body = db.execute('SELECT id, body FROM sessions').fetchone()
-            if pending_snapshot is None:
-                pending_snapshot = body
-            snapshot = json.loads(pending_snapshot)
-            snapshot['revision'] = json.loads(body)['revision']
-            record = snapshot['runs'][-1]
-            ticket = next(iter(record['phase'].values()))
-            record['phase'] = {phase: ticket}
-            snapshot['revision'] += 1
-            body = json.dumps(snapshot)
-            db.execute('UPDATE sessions SET revision=?,body=? WHERE id=?', (snapshot['revision'], body, key))
+        interrupted(pending_snapshot, phase)
+        body = journal.read_bytes()
         before = len(requests)
-        process = subprocess.Popen([*acp, '--db', str(root / 'writes.db'), '--workspace-root', str(root),
+        process = subprocess.Popen([*acp, '--session-dir', str(root / 'writes-sessions'), '--workspace-root', str(root),
                                     '--endpoint', f'http://127.0.0.1:{server.server_port}'],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
         try:
@@ -371,21 +378,20 @@ with tempfile.TemporaryDirectory() as folder:
                 assert reply['id'] == number and reply['error']['code'] == -32003, reply
             assert len(requests) == before
             assert (root / 'note.txt').read_text() == 'NOTE_CONTENT'
-            # WAL permits recovery inspection while the ACP writer process is
-            # still open. The list is a read-only snapshot of the pending run.
+            # Recovery inspection must also work while the ACP host remains open.
             listed = recovery('list')
             assert len(listed) == 1 and listed[0]['sessionId'] == session, listed
         finally:
             process.stdin.close()
             process.wait(timeout=5)
             assert process.returncode == 0
-        with sqlite3.connect(root / 'writes.db') as db:
-            assert db.execute('SELECT body FROM sessions WHERE id=?', (key,)).fetchone()[0] == body
+        assert journal.read_bytes() == body
         listed = recovery('list')
         assert len(listed) == 1 and listed[0]['sessionId'] == session, listed
         selector = ['--session', session, '--cwd', str(root)]
         inspected = recovery('inspect', *selector)
         assert inspected['classification'] == 'before', inspected
+        assert inspected['sessionDir'] == str(root / 'writes-sessions')
         assert inspected['ticket']['prepared'] == dict(path='note.txt', oldText='NOTE_CONTENT', newText='EDITED')
         evidence = root / 'evidence.json'
         evidence.write_text(json.dumps(inspected))
@@ -413,17 +419,16 @@ with tempfile.TemporaryDirectory() as folder:
         other_base[other_base.index('--workspace-root') + 1] = str(other_root)
         recovery('inspect', *selector, base=other_base, succeeds=False)
         assert recovery('list', base=other_base) == []
-        with sqlite3.connect(root / 'writes.db') as db:
-            changed_snapshot = json.loads(body)
-            changed_snapshot['revision'] += 1
-            db.execute('UPDATE sessions SET revision=?,body=? WHERE id=?',
-                       (changed_snapshot['revision'], json.dumps(changed_snapshot), key))
+        _, changed_entry = checkpoint(body)
+        changed_entry['parentId'] = changed_entry['id']
+        changed_entry['id'] = uuid.uuid4().hex[:8]
+        changed_entry['data']['revision'] += 1
+        with journal.open('ab') as stream:
+            stream.write(json.dumps(changed_entry).encode() + b'\n')
         evidence.write_text(json.dumps(inspected))
+        assert recovery('inspect', *selector)['revision'] == inspected['revision'] + 1
         recovery(*resolve, '--outcome', 'failure', '--reason', 'not published', succeeds=False)
-        with sqlite3.connect(root / 'writes.db') as db:
-            db.execute('UPDATE sessions SET revision=?,body=? WHERE id=?', (snapshot['revision'], body, key))
-        with sqlite3.connect(root / 'writes.db') as db:
-            assert db.execute('SELECT body FROM sessions WHERE id=?', (key,)).fetchone()[0] == body
+        journal.write_bytes(body)
         if phase == 'Reconcile':
             (root / 'note.txt').write_text('EDITED')
         inspected = recovery('inspect', *selector)
@@ -436,11 +441,11 @@ with tempfile.TemporaryDirectory() as folder:
         recovery(*resolve, '--outcome', 'success', succeeds=False)
         assert recovery('list') == []
         assert len(requests) == before
-        with sqlite3.connect(root / 'writes.db') as db:
-            recovered = json.loads(db.execute('SELECT body FROM sessions WHERE id=?', (key,)).fetchone()[0])
-            assert recovered['runs'][-1]['phase'] == 'Ready'
-            outcome = recovered['runs'][-1]['events'][-1]['ToolResult']['output']
-            assert ('Ok' in outcome) == (phase == 'Reconcile'), outcome
+        _, recovered = checkpoint(journal.read_bytes())
+        resolved = recovered['data']['runs'][-1]
+        assert resolved['phase'] == 'Ready'
+        outcome = resolved['events'][-1]['ToolResult']['output']
+        assert ('Ok' in outcome) == (phase == 'Reconcile'), outcome
         process = subprocess.Popen(recovery_base, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
         try:
             send('initialize', dict(protocolVersion=1), 40)
@@ -468,17 +473,9 @@ with tempfile.TemporaryDirectory() as folder:
         process.stdin.close()
         process.wait(timeout=5)
         assert process.returncode == -9
-    with sqlite3.connect(root / 'writes.db') as db:
-        key, body = db.execute('SELECT id,body FROM sessions').fetchone()
-    create_snapshot = json.loads(body)
+    create_snapshot = journal.read_bytes()
     for published in [False, True]:
-        with sqlite3.connect(root / 'writes.db') as db:
-            latest = json.loads(db.execute('SELECT body FROM sessions WHERE id=?', (key,)).fetchone()[0])
-            seeded = json.loads(json.dumps(create_snapshot))
-            seeded['revision'] = latest['revision'] + 1
-            ticket = seeded['runs'][-1]['phase']['Waiting']
-            seeded['runs'][-1]['phase'] = {'Executing': ticket}
-            db.execute('UPDATE sessions SET revision=?,body=? WHERE id=?', (seeded['revision'], json.dumps(seeded), key))
+        interrupted(create_snapshot, 'Executing')
         before = len(requests)
         if published:
             (root / 'new.txt').write_text('CREATED')
@@ -516,7 +513,7 @@ with tempfile.TemporaryDirectory() as folder:
         namespace='fixture', program=sys.executable,
         args=['-c', 'import sys; open(sys.argv[1], "a").write("start\\n"); sys.stdin.readline()', str(starts)],
         tools=[dict(name='lost', schema={'type': 'object'})])])))
-    external_base = [*acp, '--db', str(root / 'external.db'), '--extensions', str(extension),
+    external_base = [*acp, '--session-dir', str(root / 'external-sessions'), '--extensions', str(extension),
                      '--endpoint', f'http://127.0.0.1:{server.server_port}']
     process = subprocess.Popen(external_base, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                bufsize=0, cwd=root)
@@ -562,7 +559,7 @@ with tempfile.TemporaryDirectory() as folder:
                    model='fixture-' + name, vision=name == 'vision', context_window=32768, max_tokens=1024)
         for name, provider in [('text', server), ('vision', vision)]
     }))
-    process = subprocess.Popen([*acp, '--db', str(root / 'catalog.db'), '--workspace-root', str(root),
+    process = subprocess.Popen([*acp, '--session-dir', str(root / 'catalog-sessions'), '--workspace-root', str(root),
                                 '--allow-write', '--models-file', str(catalog), '--profile', 'vision'],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0, cwd=root)
     try:

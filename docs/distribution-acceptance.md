@@ -39,7 +39,7 @@
 )
 ```
 
-验签目录 `packages/` 只能包含这两个归档。任何一步失败都应停止安装。验证成功后，在输出的 `omega` 目录中运行 `./bin/omega --help` 或 `./bin/omega-tui --demo`。升级前停止写入进程并备份完整数据库，回退时使用对应版本的数据库备份。
+验签目录 `packages/` 只能包含这两个归档。任何一步失败都应停止安装。验证成功后，在输出的 `omega` 目录中运行 `./bin/omega --help` 或 `./bin/omega-tui --demo`。升级前停止写入进程并备份完整会话目录，回退时使用对应版本的会话目录备份。
 
 ## 生成待签名的正式包
 
@@ -68,13 +68,13 @@ sh scripts/dist-check.sh --rc /tmp/omega-1.14-rc \
 
 `scripts/dist_check.py` 当前定义 19 个阶段。阶段为 `preflight`、`cargo_version`、`rustc_version`、`python_version`、`policy`、`baseline`、`input`、`packages`、`unpack`、`gate`、`sdk_format`、`sdk_build`、`sdk_artifact`、`sdk_first`、`sdk_replay`、`cli`、`acp`、`tui` 和 `evals`。
 
-演练生成两个 tar.gz。源码包保留 RC 清单中的源码和说明，二进制包中的可执行文件只有 `bin/omega`。每个包都有 `BUILD-INFO.json`、`GUIDE.md` 和 `BUNDLE-MANIFEST.json`，记录相对路径、字节数、SHA-256、执行位、源码身份、目标平台和工具信息。包内不携带 RC 路径、原始日志、数据库或环境变量。
+演练生成两个 tar.gz。源码包保留 RC 清单中的源码和说明，二进制包中的可执行文件只有 `bin/omega`。每个包都有 `BUILD-INFO.json`、`GUIDE.md` 和 `BUNDLE-MANIFEST.json`，记录相对路径、字节数、SHA-256、执行位、源码身份、目标平台和工具信息。包内不携带 RC 路径、原始日志、会话目录或环境变量。
 
 解包逻辑拒绝绝对路径、越界路径、隐藏敏感路径、重复或额外成员、链接、目录、特殊文件、超限内容和执行位不匹配。验证全部成员后才创建新解包目录，不覆盖已有内容。解包后重新运行源码门禁，SDK 在新 target 中构建。CLI、ACP、终端和评测各阶段都用解包出的 `bin/omega`，分别验证对应的命令。
 
 ## 安装、升级、回退和签名
 
-`scripts/install.py` 管理 `omega` 的版本目录和 `bin` 链接，切换前校验可执行文件的 SHA-256。新版本写入临时目录后原子切换，内容冲突或校验失败保留当前版本。`scripts/upgrade_check.py` 在独立临时目录验证升级、SQLite 备份恢复、回退和错误安装不会改变活动版本。
+`scripts/install.py` 管理 `omega` 的版本目录和 `bin` 链接，切换前校验可执行文件的 SHA-256。新版本写入临时目录后原子切换，内容冲突或校验失败保留当前版本。`scripts/upgrade_check.py` 在独立临时目录验证升级、JSONL 备份恢复、回退和错误安装不会改变活动版本。
 
 ```sh
 python3 -B scripts/install.py --prefix "$HOME/.local/share/omega"
@@ -139,7 +139,7 @@ sh scripts/dist-check.sh --rc /tmp/omega-new-rc --output /tmp/omega-new-dist --t
 - `omega-1.9.0-source.tar.gz`：`source/` 中逐文件保留该 RC 快照。
 - `omega-1.9.0-darwin-arm64.tar.gz`：只含 `bin/omega`、`bin/omega-acp` 与交付元数据；不交付 SDK 验收程序。
 
-两者均有 `BUILD-INFO.json`、`GUIDE.md` 和 `BUNDLE-MANIFEST.json`；记录相对路径、字节数、SHA-256、执行位、源码身份、目标平台和工具信息。生成元数据不携带 RC 本机路径、原始报告/日志、环境变量或数据库。源码按已审阅清单原样保留，其中既有示例和历史验收记录的路径不会被改写；这不是通用凭证扫描，分发前仍需人工审阅源码。
+两者均有 `BUILD-INFO.json`、`GUIDE.md` 和 `BUNDLE-MANIFEST.json`；记录相对路径、字节数、SHA-256、执行位、源码身份、目标平台和工具信息。生成元数据不携带 RC 本机路径、原始报告/日志、环境变量或会话目录。源码按已审阅清单原样保留，其中既有示例和历史验收记录的路径不会被改写；这不是通用凭证扫描，分发前仍需人工审阅源码。
 
 ## 解包与验收
 

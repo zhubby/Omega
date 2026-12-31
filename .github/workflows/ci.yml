@@ -51,7 +51,7 @@ jobs:
           git archive v1.0.0 Cargo.toml Cargo.lock crates apps examples/provider_probe | tar -x -C "$RUNNER_TEMP/omega-old"
           cargo fetch --locked --manifest-path "$RUNNER_TEMP/omega-old/Cargo.toml"
           echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
-      - name: Check v1.0 source and pending approvals
+      - name: Check v1.0 SDK source and pending approvals in JSONL
         run: bash scripts/compat/verify.sh
       - name: Run workspace release checks
         run: sh scripts/release-check.sh
@@ -68,7 +68,8 @@ jobs:
           omega="$prefix/bin/omega"
           "$omega" --version
           "$omega" acp --help
-          printf '/quit\n' | "$omega" --demo --db "$RUNNER_TEMP/demo.db"
+          printf 'hello\n/quit\n' | "$omega" --demo --session-dir "$RUNNER_TEMP/demo-sessions"
+          "$omega" --session-dir "$RUNNER_TEMP/demo-sessions" --session terminal sessions verify | jq -e '.valid and .runs == 1'
           "$omega" evals --suite --trials 3
       - name: Check standalone SDK hosts
         run: |

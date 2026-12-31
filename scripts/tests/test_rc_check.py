@@ -59,7 +59,7 @@ class ExportTests(unittest.TestCase):
 
     def test_rejects_escape_sensitive_paths_duplicates_and_missing_files(self):
         for name in ['../outside.rs', '/tmp/outside.rs', 'target/file.rs',
-                     '.env', 'apps/cli/secret.env', 'runs.db', 'Cargo.toml\nCargo.toml',
+                     '.env', 'apps/cli/secret.env', 'sessions/private.jsonl', 'Cargo.toml\nCargo.toml',
                      'missing.rs']:
             with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)

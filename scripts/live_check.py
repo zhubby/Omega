@@ -198,7 +198,7 @@ def main(arguments=None):
             directory.mkdir()
             (directory / 'workspace').mkdir()
             config = {'command': str(binaries / 'omega'), 'args': [
-                'acp', '--db', str(directory / 'runs.db'), '--workspace-root', str(directory / 'workspace'),
+                'acp', '--session-dir', str(directory / 'sessions'), '--workspace-root', str(directory / 'workspace'),
                 '--allow-write', '--endpoint', first['endpoint'], '--model', first['model'] or 'SELECT_MODEL',
                 '--protocol', first_protocol,
             ], 'environment': {}, 'source_identity': binding['source_identity'],

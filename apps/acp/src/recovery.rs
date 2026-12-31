@@ -1,7 +1,7 @@
 use super::{Options, build_runtime, unresolved_write};
 use clap::{Args, Subcommand, ValueEnum};
 use omega::{Event, Phase, RestrictedWorkspace, RunStore, Runtime, Ticket};
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use serde_json::{Value, json};
 use std::{io::Read, path::PathBuf, sync::Arc};
 use uuid::Uuid;
@@ -89,7 +89,7 @@ fn verify_offline(options: &Options, record: &omega::Record, ticket: &Ticket) ->
     Err("recovery configuration mismatch".into())
 }
 
-fn inspect(options: &Options, store: Arc<SqliteStore>, selector: &Selector) -> Result<Inspection> {
+fn inspect(options: &Options, store: Arc<JsonlStore>, selector: &Selector) -> Result<Inspection> {
     let root = options
         .workspace_root
         .as_ref()
@@ -127,7 +127,7 @@ fn inspect(options: &Options, store: Arc<SqliteStore>, selector: &Selector) -> R
     };
     let external = !omega_coding::is_write_tool(&ticket.call.name);
     if external {
-        let report = json!({"format":"omega-acp-recovery-v1","database":options.db.canonicalize()?,"sessionId":session,"cwd":cwd,"workspaceRoot":root,"revision":revision,"command":record.command,"config":record.config,"phase":phase_name(&record.phase),"ticket":ticket,"classification":"external"});
+        let report = json!({"format":"omega-acp-recovery-v1","sessionDir":store.dir().canonicalize()?,"sessionId":session,"cwd":cwd,"workspaceRoot":root,"revision":revision,"command":record.command,"config":record.config,"phase":phase_name(&record.phase),"ticket":ticket,"classification":"external"});
         return Ok(Inspection {
             report,
             runtime,
@@ -191,7 +191,7 @@ fn inspect(options: &Options, store: Arc<SqliteStore>, selector: &Selector) -> R
         ),
     };
     let report = json!({
-        "format":"omega-acp-recovery-v1", "database":options.db.canonicalize()?,
+        "format":"omega-acp-recovery-v1", "sessionDir":store.dir().canonicalize()?,
         "sessionId":session, "cwd":cwd, "workspaceRoot":root,
         "revision":revision, "command":record.command, "config":record.config,
         "phase":phase_name(&record.phase), "ticket":ticket, "classification":classification, "current":current
@@ -205,7 +205,7 @@ fn inspect(options: &Options, store: Arc<SqliteStore>, selector: &Selector) -> R
     })
 }
 
-pub fn run(options: &Options, store: Arc<SqliteStore>, command: &Command) -> Result<()> {
+pub fn run(options: &Options, store: Arc<JsonlStore>, command: &Command) -> Result<()> {
     let root = options
         .workspace_root
         .as_ref()

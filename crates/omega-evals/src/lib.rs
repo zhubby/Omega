@@ -5,8 +5,8 @@ mod verify;
 use clap::{Parser, ValueEnum};
 use omega::*;
 use omega_coding::{CodingHost, is_coding_tool};
+use omega_jsonl::JsonlStore;
 use omega_rig::{RigModel, RigProtocol};
-use omega_sqlite::SqliteStore;
 use scenario::{Fixture, Scenario, Task};
 use serde_json::{Value, json};
 use std::{
@@ -93,7 +93,7 @@ fn allowed(task: &Task, c: &Call) -> bool {
 }
 
 // Drop the entire Tokio scheduler at the approval boundary. This stops the
-// original driver before a new runtime reopens SQLite with the pending ticket.
+// original driver before a new runtime reopens JSONL with the pending ticket.
 async fn stage(
     opts: &Options,
     task: &Task,
@@ -104,7 +104,7 @@ async fn stage(
 ) -> Result<Option<Value>> {
     let mut b = builder(opts, task, fixture, script)?;
     if task.scenario == Scenario::Recovery {
-        b = b.store(Arc::new(SqliteStore::open(&fixture.db)?));
+        b = b.store(Arc::new(JsonlStore::open(&fixture.session_dir)?));
     }
     let rt = b.build()?;
     let run = if pending.is_some() {

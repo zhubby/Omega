@@ -4,9 +4,9 @@
 
 **Goal:** Add read-only ACP session status and cursor-based event replay without rerunning model or tools.
 
-**Architecture:** Keep the existing JSON-RPC ACP loop and SQLite session store. Add two ACP methods: `session/status` returns persisted state, and `session/events` returns persisted session events after a bounded cursor. Event cursors are event indexes, with an explicit `hasMore`/`nextCursor`; no live stream ownership or multi-process takeover is added.
+**Architecture:** Keep the existing JSON-RPC ACP loop and JSONL session store. Add two ACP methods: `session/status` returns persisted state, and `session/events` returns persisted session events after a bounded cursor. Event cursors are event indexes, with an explicit `hasMore`/`nextCursor`; no live stream ownership or multi-process takeover is added.
 
-**Tech Stack:** Rust, Tokio, clap, serde_json, existing omega runtime and SQLite store.
+**Tech Stack:** Rust, Tokio, clap, serde_json, existing omega runtime and JSONL store.
 
 **Spec:** M11 design approved in conversation.
 

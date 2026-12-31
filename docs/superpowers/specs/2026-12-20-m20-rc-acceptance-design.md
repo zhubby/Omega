@@ -10,7 +10,7 @@
 - `scripts/rc_support.py`：源码复制与 SHA-256 清单、超时子进程组管理、逐阶段原子 JSON 报告。仅使用 Python 标准库。
 - `scripts/rc_check.py` 与 `rc-check.sh`：独立 RC 编排入口。新建而不覆盖输出目录；源码、构建缓存、日志、产物、临时宿主数据分别保存。输出目录不纳入源码。
 - 测试宿主通过 `OMEGA_TEST_CLI_BIN` / `OMEGA_TEST_ACP_BIN` 选择待验收的绝对产物路径；未设置时继续使用 Cargo 测试二进制。生产代码不读取这些变量。
-- `examples/rc_host`：有独立 workspace 和锁文件的 SDK 消费者，只依赖公开 `omega` 与 `omega-sqlite` 接口。两次独立启动分别验证查询及 SQLite 重开，模型请求数为 2/0，工具调用总数为 1。
+- `examples/rc_host`：有独立 workspace 和锁文件的 SDK 消费者，只依赖公开 `omega` 与 `omega-jsonl` 接口。两次独立启动分别验证查询及 JSONL 重开，模型请求数为 2/0，工具调用总数为 1。
 
 ## 顺序与状态
 

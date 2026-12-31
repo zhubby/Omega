@@ -1,9 +1,9 @@
 use omega::*;
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use serde_json::{Value, json};
 use std::{path::Path, sync::Arc};
 
-struct CrashStore(SqliteStore, String);
+struct CrashStore(JsonlStore, String);
 impl RunStore for CrashStore {
     fn load(&self, key: &str) -> Result<Session, Error> {
         self.0.load(key)
@@ -87,7 +87,7 @@ async fn coding_crash_worker() {
     };
     let root = Path::new(&root);
     let store = Arc::new(CrashStore(
-        SqliteStore::open(root.join("db")).unwrap(),
+        JsonlStore::open(root.join("sessions")).unwrap(),
         std::env::var("OMEGA_CODING_BOUNDARY").unwrap(),
     ));
     let run = start(root, store);
@@ -110,7 +110,7 @@ async fn coding_write_crashes_preserve_approval_and_require_reconciliation() {
             .status()
             .unwrap();
         assert_eq!(status.code(), Some(73), "{boundary}");
-        let store = Arc::new(SqliteStore::open(dir.path().join("db")).unwrap());
+        let store = Arc::new(JsonlStore::open(dir.path().join("sessions")).unwrap());
         let expected_text = if matches!(boundary, "published" | "result") {
             "after"
         } else {
@@ -194,7 +194,7 @@ async fn coding_restart_rejects_a_different_workspace() {
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(73));
-    let store = Arc::new(SqliteStore::open(original.path().join("db")).unwrap());
+    let store = Arc::new(JsonlStore::open(original.path().join("sessions")).unwrap());
     let resumed = runtime(other.path(), store).start("edit", "q", "cmd");
     assert!(
         matches!(resumed, Err(Error::Configuration)),
@@ -223,7 +223,7 @@ async fn coding_restart_rejects_a_recreated_workspace_at_the_same_path() {
     std::fs::rename(original.path(), &moved).unwrap();
     std::fs::create_dir(original.path()).unwrap();
     std::fs::write(original.path().join("note.txt"), "before").unwrap();
-    let store = Arc::new(SqliteStore::open(moved.join("db")).unwrap());
+    let store = Arc::new(JsonlStore::open(moved.join("sessions")).unwrap());
     assert!(matches!(
         runtime(original.path(), store).start("edit", "q", "cmd"),
         Err(Error::Configuration)

@@ -23,7 +23,7 @@ Cargo is configured to use the `rsproxy.cn` sparse mirror for crates.io dependen
 
 Omega runs the loop between a model and your tools. Your application decides which tools the model can see, which calls need approval, and where to store the conversation. You can embed the SDK, run a command from the terminal, or connect an editor over the Agent Client Protocol (ACP).
 
-If a process stops halfway through a tool call, the most important question is whether the action already happened. With SQLite enabled, Omega saves the execution ticket before it calls the tool. On restart, it can replay a completed command, retry a safe call with its original key, or pause while you verify the result.
+If a process stops halfway through a tool call, the most important question is whether the action already happened. With JSONL enabled, Omega saves the execution ticket before it calls the tool. On restart, it can replay a completed command, retry a safe call with its original key, or pause while you verify the result.
 
 ## Quick start
 
@@ -68,7 +68,7 @@ The [offline tests](crates/omega/tests/offline.rs) check what the second request
 
 ## Rust SDK
 
-Use the [`omega` crate](crates/omega/src/lib.rs) as a local path dependency. The [standalone host](examples/rc_host/Cargo.toml) shows how to consume the SDK and SQLite adapter from a separate Cargo workspace.
+Use the [`omega` crate](crates/omega/src/lib.rs) as a local path dependency. The [standalone host](examples/rc_host/Cargo.toml) shows how to consume the SDK and JSONL adapter from a separate Cargo workspace.
 
 ```toml
 [dependencies]
@@ -112,7 +112,7 @@ Set `.model_timeout(Duration::from_secs(90))` and `.tool_timeout(Duration::from_
 | [`omega-runtime`](crates/omega-runtime/src/ports.rs) | Implement `Model`, `ContextBuilder`, `Policy`, or `Executor`. Register each executor with a `ToolSpec`, input/output JSON Schemas, capability metadata, and an optional per-tool concurrency limit. |
 | [`omega-rig`](crates/omega-rig/src/lib.rs) | Connect an OpenAI Chat or Anthropic Messages endpoint with `RigModel`. |
 | [`omega-mcp`](crates/omega-mcp/src/lib.rs) | Use `Mcp::connect` and `register` to expose namespaced tools from a trusted stdio server. |
-| [`omega-sqlite`](crates/omega-sqlite/src/lib.rs) | Persist sessions across process restarts with `SqliteStore`. |
+| [`omega-jsonl`](crates/omega-jsonl/src/lib.rs) | Persist sessions across process restarts with `JsonlStore`. |
 
 Model adapters may stream text. They must assemble a complete `Frame::Call` for each tool and send `Frame::Done` only after a successful response. An interrupted stream fails the turn before any calls from that turn can run.
 
@@ -138,7 +138,7 @@ This demo starts a local Python Model Context Protocol (MCP) server and uses a s
 cargo build --locked --offline -p omega-cli
 
 omega_demo() {
-  ./target/debug/omega --json --db target/demo.db --id order1 \
+  ./target/debug/omega --json --session-dir target/demo.db --id order1 \
     --demo --mcp python3 --arg "$PWD/crates/omega-mcp/tests/fixture.py" \
     --arg ok order "$@"
 }
@@ -162,21 +162,21 @@ For a model-driven run, omit `--demo`. Pass the server executable with `--mcp` a
 
 ### Manage saved sessions
 
-The following commands open an existing database without starting the model, loading skills, or connecting to MCP. Stop any other process holding the database first. The default session is `local`.
+The following commands open an existing session directory without starting the model, loading skills, or connecting to MCP. Stop any other process holding the session directory first. The default session is `local`.
 
 ```sh
-./target/debug/omega sessions list --db target/demo.db
-./target/debug/omega sessions inspect --db target/demo.db --session local
-./target/debug/omega sessions replay --db target/demo.db --id order1
+./target/debug/omega sessions list --session-dir target/demo.db
+./target/debug/omega sessions inspect --session-dir target/demo.db --session local
+./target/debug/omega sessions replay --session-dir target/demo.db --id order1
 umask 077
-./target/debug/omega sessions export --db target/demo.db > target/session.json
+./target/debug/omega sessions export --session-dir target/demo.db > target/session.json
 ```
 
 `list` prints a JSON array of session IDs. `inspect` reports the revision, command IDs, states and event counts. `export` writes the complete session as JSON, including prompts, tool results, configuration and any pending tickets. Keep exports private.
 
 `replay` prints committed events as JSON Lines. It preserves the original terminal exit code or reports pending tickets with code 20 or 21. Other incomplete commands exit with code 1. Repeating the original prompt with the same ID also replays a terminal result offline. A different input still fails.
 
-Run `sessions verify` to validate the complete stored history and print a redacted integrity summary. It never starts a model or writes to the database.
+Run `sessions verify` to validate the complete stored history and print a redacted integrity summary. It never starts a model or writes to the session directory.
 
 Add `--offset 0 --limit 50` to `sessions inspect` for a page of commands with `offset`, `total`, and `hasMore`. The same flags on `sessions replay` count events within the selected command. Omit both flags for the full output. See [storage and compatibility](docs/guide/storage.md) for SDK and ACP cursor semantics.
 
@@ -185,7 +185,7 @@ The CLI and ACP accept `--trace-file PATH` for opt-in JSON Lines diagnostics. Us
 To continue work, use `sessions resume` with the original model, skills and tool settings. It reads the saved prompt and rejects unknown IDs. Both `resume` and `replay` select the latest command if you omit `--id`. For example, to approve a pending demo request after verifying its ticket, run
 
 ```sh
-./target/debug/omega sessions resume --db target/demo.db --id order1 \
+./target/debug/omega sessions resume --session-dir target/demo.db --id order1 \
   --demo --mcp python3 --arg "$PWD/crates/omega-mcp/tests/fixture.py" \
   --arg ok --approve KEY
 ```
@@ -243,7 +243,7 @@ Look up the order. Separate confirmed facts from details that still need verific
   'Check the order status.'
 ```
 
-Listing skills reads metadata without opening the database or contacting a model. The second command needs a running model. In Rust, use `SkillCatalog::discover(root)`, `catalog.list()`, and `builder.skill(catalog.load("order-review")?)`.
+Listing skills reads metadata without opening the session directory or contacting a model. The second command needs a running model. In Rust, use `SkillCatalog::discover(root)`, `catalog.list()`, and `builder.skill(catalog.load("order-review")?)`.
 
 Discovery is opt-in and scans one directory level. Omega rejects symlinks and duplicate names. The header accepts single-line `key: value` fields up to 8 KiB in total. Supply a name of 1–64 ASCII letters, digits, hyphens or underscores, a description, and a nonempty UTF-8 body up to 64 KiB.
 
@@ -279,12 +279,12 @@ Set your editor's command to the absolute path of `target/release/omega` and put
 ```sh
 cargo build --release --locked -p omega-cli --bin omega
 ./target/release/omega acp --model qwen3 --endpoint http://127.0.0.1:18991 \
-  --db "$HOME/omega.db"
+  --session-dir "$HOME/omega.db"
 ```
 
 The adapter defaults to OpenAI Chat. Use `--protocol` to select Messages, Responses or Gemini. It accepts newline-delimited JSON-RPC messages up to 4 MiB per line. Start with `initialize`, then use `session/new` or `session/load`. Send text or embedded text resources through `session/prompt` and listen for `session/update`. Use `session/cancel` to request cancellation. Pass an empty `mcpServers` array. The adapter does not fetch resource links or expose a shell.
 
-Save the `sessionId` returned by `session/new`. Reconnect with the same database and canonical working directory. Loading replays committed messages and tool status without sending a new model request. It cancels interrupted inference and pending approvals. An unresolved write blocks loading with `-32003` until you [verify the write](#recover-an-interrupted-editor-write).
+Save the `sessionId` returned by `session/new`. Reconnect with the same session directory and canonical working directory. Loading replays committed messages and tool status without sending a new model request. It cancels interrupted inference and pending approvals. An unresolved write blocks loading with `-32003` until you [verify the write](#recover-an-interrupted-editor-write).
 
 ### Inspect a session
 
@@ -341,7 +341,7 @@ An external writer can still change the file between the final check and rename.
 
 ## Recovery
 
-The default store lives in memory. To survive a restart, add the [SQLite adapter](crates/omega-sqlite/src/lib.rs) to your host and pass `.store(Arc::new(SqliteStore::open(path)?))` to the builder. CLI, TUI, ACP, and SDK hosts can share one database from separate processes. SQLite WAL and revision checks coordinate concurrent readers and writers. Store it outside the working tree in a protected directory. Conversations, tool results, and prepared file contents are stored in plaintext.
+The default store lives in memory. To survive a restart, add the [JSONL adapter](crates/omega-jsonl/src/lib.rs) to your host and pass `.store(Arc::new(JsonlStore::open(path)?))` to the builder. CLI, TUI, ACP, and SDK hosts can share one session directory from separate processes. append-only JSONL and revision checks coordinate concurrent readers and writers. Store it outside the working tree in a protected directory. Conversations, tool results, and prepared file contents are stored in plaintext.
 
 Restart with the same session, input, and command ID. Use `Builder::version` to identify the model, workflow, target, and policy. Set `ToolSpec::binding` to identify the tool implementation. Keep the context budget, summarizer settings, retrieval sources, and skill order and contents consistent. A configuration mismatch on an unfinished run returns `Configuration`.
 
@@ -351,15 +351,15 @@ Restart with the same session, input, and command ID. Use `Builder::version` to 
 | `Executing` | On restart, Omega can retry with the same `idempotency_key` only if the stored ticket and current executor both declare `replay_safe` and the authorization remains valid. Otherwise, verify the result externally. |
 | `Reconcile` | Check the actual effect before calling `RunHandle::reconcile` with the original ticket key, principal, and result. A caught panic during execution or error classification also preserves the ticket for review. |
 
-Cancellation cannot undo a side effect. Omega never retries a coding write automatically. The [SQLite recovery tests](crates/omega-sqlite/tests/recovery.rs) simulate restarts at commit boundaries and after an external write.
+Cancellation cannot undo a side effect. Omega never retries a coding write automatically. The [JSONL recovery tests](crates/omega-jsonl/tests/recovery.rs) simulate restarts at commit boundaries and after an external write.
 
 ### Recover an interrupted editor write
 
-When ACP reports `-32003`, stop the ACP process using the database and pause other writers. Use the original database, workspace root, endpoint, model, and write settings. Replace the example paths below with yours. The recovery commands open an existing database and do not run the model or repeat the edit.
+When ACP reports `-32003`, stop the ACP process using the session directory and pause other writers. Use the original session directory, workspace root, endpoint, model, and write settings. Replace the example paths below with yours. The recovery commands open an existing session directory and do not run the model or repeat the edit.
 
 ```sh
 acp_recovery() {
-  ./target/release/omega acp --db /outside/project/omega.db \
+  ./target/release/omega acp --session-dir /outside/project/omega.db \
     --workspace-root /absolute/project --allow-write \
     --endpoint http://127.0.0.1:18991 --model qwen3 recovery "$@"
 }
@@ -390,7 +390,7 @@ acp_recovery resolve --session "$SESSION_ID" --cwd "$SESSION_CWD" \
   --evidence /outside/project/evidence.json --outcome success
 ```
 
-Resolution rechecks the database, session, configuration, revision, ticket, and current file against the evidence. Stale or repeated decisions fail. A successful resolution appends one tool result and returns the run to `Ready` without modifying the file. Restart ACP with its original settings and use `session/load` to close the interrupted turn and replay the history.
+Resolution rechecks the session directory, session, configuration, revision, ticket, and current file against the evidence. Stale or repeated decisions fail. A successful resolution appends one tool result and returns the run to `Ready` without modifying the file. Restart ACP with its original settings and use `session/load` to close the interrupted turn and replay the history.
 
 A trusted SDK host with exclusive access can use `runtime.inspect_reconciliation(session)` and `runtime.reconcile_stored(session, revision, &ticket, result)` for a non-replayable operation in the latest run with no children or active driver. An expired ticket can still identify an earlier effect for reconciliation. It grants no new execution rights.
 
@@ -411,13 +411,13 @@ The release check runs formatting, Clippy with warnings denied, workspace tests,
 
 GitHub Actions runs on Linux x86_64. It audits the three lockfiles and checks Rust 1.97.1, compatibility with v1.0.0, and the workspace and standalone SDKs. It also builds the documentation, installs `omega` and runs the offline evaluation suite.
 
-To exercise one persistent runtime with 1,000 sequential commands, run the [long-session workload](crates/omega-sqlite/examples/long_session.rs).
+To exercise one persistent runtime with 1,000 sequential commands, run the [long-session workload](crates/omega-jsonl/examples/long_session.rs).
 
 ```sh
-cargo run --locked --offline --release -p omega-sqlite --example long_session
+cargo run --locked --offline --release -p omega-jsonl --example long_session
 ```
 
-It uses a temporary SQLite database, fixed 1 KiB inputs, an 8,000-character budget and a local model that always returns `OK`. It prints p50 and p95 latency in microseconds for each block of 50 commands, plus resident memory in KiB on Linux. It then reopens the database, checks all 1,000 records and replays the first command with its original run ID.
+It uses a temporary JSONL session directory, fixed 1 KiB inputs, an 8,000-character budget and a local model that always returns `OK`. It prints p50 and p95 latency in microseconds for each block of 50 commands, plus resident memory in KiB on Linux. It then reopens the session directory, checks all 1,000 records and replays the first command with its original run ID.
 
 ### Provider compatibility
 
@@ -427,7 +427,7 @@ The Rig adapter streams text as it arrives and emits complete tool calls after t
 
 ### Storage and protocol compatibility
 
-**Back up your database before upgrading.** SQLite reads snapshot versions 1, 2 and 3. A successful write upgrades that session to version 3, which older binaries cannot read. Offline inspection and replay leave legacy snapshots unchanged. Unknown versions return `UnsupportedSnapshotVersion`.
+**Back up your session directory before upgrading.** JSONL reads snapshot versions 1, 2 and 3. A successful write upgrades that session to version 3, which older binaries cannot read. Offline inspection and replay leave legacy snapshots unchanged. Unknown versions return `UnsupportedSnapshotVersion`.
 
 Version 3 keeps the current record in `sessions` and archives previous records in `session_runs`. Starting a new command archives its predecessor and updates the head in one revision-checked transaction. Later transitions rewrite only the current record. `RunStore::commit` still accepts a complete session. Custom stores inherit a full-snapshot fallback for `commit_latest`.
 

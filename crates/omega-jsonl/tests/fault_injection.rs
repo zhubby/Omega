@@ -5,13 +5,14 @@
 //! the default workspace gate because it is intended for a release or
 //! performance pass.
 
+mod support;
+
 use omega::{
     AuthorizedAction, Call, CancellationToken, Error, Event, Executor, Frame, Model, ModelRequest,
     ModelStream, Outcome, Phase, RecoveryState, RunHandle, RunStore, Runtime, RuntimeEvent,
     ScriptedModel, Session, ToolSpec, async_trait,
 };
-use omega_sqlite::SqliteStore;
-use rusqlite::Connection;
+use omega_jsonl::JsonlStore;
 use serde_json::{Value, json};
 use std::{
     path::Path,
@@ -34,7 +35,7 @@ impl Model for Answer {
 }
 
 fn seed_archive(path: &Path) {
-    let store = SqliteStore::open(path).unwrap();
+    let store = JsonlStore::open(path).unwrap();
     let mut session = Session::default();
     for command in ["first", "second"] {
         session.revision += 1;
@@ -52,16 +53,13 @@ fn seed_archive(path: &Path) {
     }
 }
 
-fn assert_archive_fault(sql: &str) {
+fn assert_archive_fault(change: impl FnOnce(&mut Vec<Value>)) {
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("archive.db");
+    let path = directory.path().join("archive");
     seed_archive(&path);
-    assert_eq!(
-        Connection::open(&path).unwrap().execute(sql, []).unwrap(),
-        1
-    );
+    support::edit(&path, change);
 
-    let store = SqliteStore::open_existing(path).unwrap();
+    let store = JsonlStore::open_existing(path).unwrap();
     assert!(matches!(store.load("session"), Err(Error::Storage)));
     // A page crossing into the head must fail as a unit.
     for limit in [1, 2] {
@@ -74,41 +72,58 @@ fn assert_archive_fault(sql: &str) {
 
 #[test]
 fn archive_json_corruption_is_rejected_without_falling_back_to_the_head() {
-    // JSON-valid but not a Record, so the table's CHECK constraint still passes.
-    assert_archive_fault("UPDATE session_runs SET body='1' WHERE ordinal=0");
+    assert_archive_fault(|entries| {
+        let first = entries
+            .iter_mut()
+            .find(|entry| entry["customType"] == "omega.run")
+            .unwrap();
+        first["data"]["runs"][0] = json!(1);
+    });
 }
 
 #[test]
 fn archive_with_a_gap_is_rejected() {
-    assert_archive_fault("UPDATE session_runs SET ordinal=9 WHERE ordinal=0");
+    assert_archive_fault(|entries| {
+        entries.last_mut().unwrap()["data"]["offset"] = json!(9);
+    });
 }
 
 #[test]
-fn concurrent_database_open_is_allowed_across_processes() {
-    const PROBE: &str = "OMEGA_LOCK_PROBE_DB";
+fn skipped_revisions_and_broken_parent_links_are_rejected() {
+    assert_archive_fault(|entries| {
+        entries.last_mut().unwrap()["data"]["revision"] = json!(9);
+    });
+    assert_archive_fault(|entries| {
+        entries.last_mut().unwrap()["parentId"] = json!("missing");
+    });
+}
+
+#[test]
+fn concurrent_session_open_is_allowed_across_processes() {
+    const PROBE: &str = "OMEGA_LOCK_PROBE_DIR";
     if let Some(path) = std::env::var_os(PROBE) {
-        match SqliteStore::open_existing(path) {
-            Err(error) => panic!("unexpected SQLite error: {error}"),
+        match JsonlStore::open_existing(path) {
+            Err(error) => panic!("unexpected JSONL error: {error}"),
             Ok(store) => assert_eq!(store.load("session").unwrap().runs.len(), 2),
         }
         return;
     }
 
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("locked.db");
+    let path = directory.path().join("locked");
     seed_archive(&path);
     let probe = || {
         Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "concurrent_database_open_is_allowed_across_processes",
+                "concurrent_session_open_is_allowed_across_processes",
             ])
             .env(PROBE, &path)
             .status()
             .unwrap()
             .code()
     };
-    let owner = SqliteStore::open_existing(&path).unwrap();
+    let owner = JsonlStore::open_existing(&path).unwrap();
     assert_eq!(probe(), Some(0));
     drop(owner);
     assert_eq!(probe(), Some(0));
@@ -140,32 +155,49 @@ fn request_write() -> Vec<Frame> {
     ]
 }
 
+#[derive(Clone, Copy)]
 enum FailedCommit {
     Executing,
     ToolResult,
 }
 
+/// Fail only at the targeted transition. The real JSONL store persists all
+/// preceding transitions and is reopened without this wrapper after the fault.
+struct FaultStore {
+    inner: JsonlStore,
+    fail: Option<FailedCommit>,
+}
+
+impl RunStore for FaultStore {
+    fn load(&self, key: &str) -> Result<Session, Error> {
+        self.inner.load(key)
+    }
+
+    fn commit(&self, key: &str, next: &Session) -> Result<(), Error> {
+        if let Some(last) = next.runs.last() {
+            let fail = match self.fail {
+                Some(FailedCommit::Executing) => matches!(last.phase, Phase::Executing(_)),
+                Some(FailedCommit::ToolResult) => {
+                    matches!(last.events.last(), Some(Event::ToolResult { .. }))
+                }
+                None => false,
+            };
+            if fail {
+                return Err(Error::Storage);
+            }
+        }
+        self.inner.commit_latest(key, next)
+    }
+}
+
 async fn fail_write_commit(fault: FailedCommit) {
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("write.db");
-    drop(SqliteStore::open(&path).unwrap());
-    // Target the actual state transition, independent of the revision number.
-    let field = match fault {
-        FailedCommit::Executing => "$.runs[0].phase.Executing",
-        FailedCommit::ToolResult => "$.runs[0].events[#-1].ToolResult",
-    };
-    Connection::open(&path)
-        .unwrap()
-        .execute_batch(&format!(
-            "CREATE TRIGGER fail_commit BEFORE UPDATE ON sessions
-             WHEN json_type(NEW.body, '{field}') IS NOT NULL
-             BEGIN SELECT RAISE(ABORT, 'injected write failure'); END;"
-        ))
-        .unwrap();
-
     let writes = WriteLog::default();
-    let open = |model| {
-        let store = Arc::new(SqliteStore::open_existing(&path).unwrap());
+    let open = |model, fail| {
+        let store = Arc::new(FaultStore {
+            inner: JsonlStore::open_existing(directory.path()).unwrap(),
+            fail,
+        });
         let runtime = Runtime::builder(model)
             .store(store.clone())
             .policy(|_: &Call| true)
@@ -174,7 +206,7 @@ async fn fail_write_commit(fault: FailedCommit) {
             .unwrap();
         (runtime, store)
     };
-    let (runtime, store) = open(ScriptedModel::new([request_write()]));
+    let (runtime, store) = open(ScriptedModel::new([request_write()]), Some(fault));
     let run = runtime.start("session", "query", "command").unwrap();
     let stream = run.event_stream();
     assert_eq!(run.wait().await, Err(Error::Storage));
@@ -182,12 +214,8 @@ async fn fail_write_commit(fault: FailedCommit) {
     let run_id = run.run_id().clone();
     drop((run, runtime, store));
 
-    Connection::open(&path)
-        .unwrap()
-        .execute_batch("DROP TRIGGER fail_commit;")
-        .unwrap();
     let model = ScriptedModel::new([vec![Frame::Text("ok".into()), Frame::Done]]);
-    let (runtime, store) = open(model.clone());
+    let (runtime, store) = open(model.clone(), None);
     let snapshot = store.load("session").unwrap();
     let record = &snapshot.runs[0];
     assert!(matches!(record.events.last(), Some(Event::Assistant(_))));
@@ -278,7 +306,7 @@ async fn cancellation_at_the_tool_deadline_preserves_the_pending_write() {
     }
 
     let directory = tempfile::tempdir().unwrap();
-    let store = Arc::new(SqliteStore::open(directory.path().join("deadline.db")).unwrap());
+    let store = Arc::new(JsonlStore::open(directory.path().join("deadline")).unwrap());
     let tool = StalledWrite::default();
     let runtime = Runtime::builder(ScriptedModel::new([request_write()]))
         .store(store.clone())
@@ -316,14 +344,14 @@ async fn cancellation_at_the_tool_deadline_preserves_the_pending_write() {
     .unwrap();
 }
 
-/// Run explicitly with `cargo test --release -p omega-sqlite --test fault_injection
+/// Run explicitly with `cargo test --release -p omega-jsonl --test fault_injection
 /// ten_thousand_commands -- --ignored --nocapture`.
 #[tokio::test]
 #[ignore = "release pressure test"]
 async fn ten_thousand_commands_survive_reopen_and_replay() {
     let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("long.db");
-    let store = Arc::new(SqliteStore::open(&path).unwrap());
+    let path = directory.path().join("long");
+    let store = Arc::new(JsonlStore::open(&path).unwrap());
     let runtime = Runtime::builder(Answer)
         .store(store.clone())
         .build()
@@ -340,7 +368,7 @@ async fn ten_thousand_commands_survive_reopen_and_replay() {
     drop(runtime);
     drop(store);
 
-    let store = Arc::new(SqliteStore::open_existing(&path).unwrap());
+    let store = Arc::new(JsonlStore::open_existing(&path).unwrap());
     let session = store.load("long-session").unwrap();
     assert_eq!(session.runs.len(), 10_000);
     assert_eq!(session.recovery_state().unwrap(), RecoveryState::Completed);

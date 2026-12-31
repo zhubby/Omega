@@ -153,7 +153,8 @@ class DistributionTests(unittest.TestCase):
         self.assertEqual(report['stages']['sdk_chat_first']['status'], 'unverified')
         config = json.loads((output / 'acp-config.json').read_text())
         self.assertEqual(Path(config['command']), output / 'unpacked/binaries/bin/omega')
-        self.assertEqual(config['args'][0], 'acp')
+        self.assertEqual(config['args'][:2], ['acp', '--session-dir'])
+        self.assertEqual(Path(config['args'][2]), output / 'work/acp/sessions')
         self.assertEqual(config['acp_sha256'], fingerprint(config['command'])['sha256'])
         with patch('live_check.run_stage') as execute:
             self.assertEqual(live_check.main(['--dist', str(self.dist), '--output', str(output)]), 1)

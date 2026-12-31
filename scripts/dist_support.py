@@ -216,7 +216,7 @@ def create_packages(validated, destination):
             'See BUILD-INFO.json for the tested native target and toolchain.\n'
             'Checksums verify consistency, not authenticity. Only run trusted code.\n\n'
             f'{instructions}'
-            'Runtime data is plaintext; use a controlled workspace and database directory.\n'
+            'Runtime data is plaintext. Use a controlled workspace and private session directory.\n'
         ).encode()
         files = {'BUILD-INFO.json': (json_bytes(info), None, False),
                  'GUIDE.md': (guide, None, False)}

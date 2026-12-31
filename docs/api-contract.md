@@ -12,7 +12,7 @@ versions and from the Agent Client Protocol wire version.
 | Protocol helpers | `omega_protocol::API_VERSION` | `1` | Rust types and helper functions in the protocol crate |
 | Rig adapters | `omega_rig::API_VERSION` | `1` | OpenAI Chat and Anthropic Messages provider adapters |
 | MCP adapter | `omega_mcp::API_VERSION` | `1` | MCP connection, catalog, and tool registration APIs |
-| SQLite adapter | `omega_sqlite::API_VERSION` | `1` | SQLite persistence, paging, recovery, and verification APIs |
+| JSONL adapter | `omega_jsonl::API_VERSION` | `1` | JSONL persistence, paging, recovery, and verification APIs |
 | ACP wire protocol | `omega_protocol::ACP_PROTOCOL_VERSION` | `1` | Negotiated `protocolVersion` value |
 
 ## Compatibility rules

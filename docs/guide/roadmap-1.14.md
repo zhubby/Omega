@@ -22,7 +22,7 @@ cargo run --locked --offline -p omega-cli --bin omega -- evals --suite --trials 
 | 1.9.1 | 八个编码场景、独立校验器、Omega/Pi 受限对照 | `cargo test -p omega-evals`、`python3 -B scripts/compare.py --omega target/debug/omega --trials 3` |
 | 1.10 | 项目规则和技能授权、忽略规则、搜索和大文件修改、类型化检查 | `cargo test -p omega-host -p omega-coding --tests` |
 | 1.11 | 有序文本/图片块、模型目录、凭据隔离、四协议续接和会话内切换 | `cargo test -p omega-rig --test content -p omega-host --test settings` |
-| 1.12 | 结构化压缩、会话树和分支、全屏终端、队列编辑、审批预览 | `cargo test -p omega-runtime -p omega-sqlite --test control`、`cargo test -p omega-cli --test terminal` |
+| 1.12 | 结构化压缩、会话树和分支、全屏终端、队列编辑、审批预览 | `cargo test -p omega-runtime -p omega-jsonl --test control`、`cargo test -p omega-cli --test terminal` |
 | 1.13 | MCP 可选服务、重连、资源和模板、按需工具搜索、扩展协议 2、离线扩展包 | `cargo test -p omega-mcp --test config --test http -p omega-extensions --test process`、`python3 -B scripts/tests/test_extension_packages.py -q` |
 | 1.14 | 四协议真实验收编排、安装升级回退、包完整性、ACP 和 RC 门禁 | `python3 -B -m unittest discover -s scripts/tests -p 'test_live*.py' -q`、`python3 -B scripts/upgrade_check.py --old OLD --new NEW --output /tmp/omega-upgrade` |
 
@@ -56,7 +56,7 @@ python3 -B scripts/compare.py --omega target/debug/omega \
 
 ### E3 安装、升级和打包
 
-`install.py` 只安装 `omega`。验收脚本对同一个文件分别运行 CLI、`omega acp`、`omega tui` 和 `omega evals` 检查。先完成 RC，再验证分发包、升级、回滚、数据库备份恢复和签名方案。当前只验收 Linux x86_64。
+`install.py` 只安装 `omega`。验收脚本对同一个文件分别运行 CLI、`omega acp`、`omega tui` 和 `omega evals` 检查。先完成 RC，再验证分发包、升级、回滚、会话目录备份恢复和签名方案。当前只验收 Linux x86_64。
 
 ```sh
 sh scripts/rc-check.sh --output /tmp/omega-rc-1.14
@@ -105,7 +105,7 @@ cargo test --offline --locked -p omega-coding --test checks typed_checks_require
 
 ```sh
 cargo test --offline --locked -p omega-coding --test workflow
-cargo test --offline --locked -p omega-sqlite --test coding_recovery
+cargo test --offline --locked -p omega-jsonl --test coding_recovery
 ```
 
 ## M 模型内容、凭据和图片
@@ -121,7 +121,7 @@ cargo test --offline --locked -p omega-runtime --test public_contract
 
 ### M2 模型目录与凭据隔离
 
-模型目录固定协议、端点、视觉能力、上下文窗口、输出上限和凭据来源。两个模拟端点必须互不发送凭据，数据库和日志不能出现凭据值。原始命令行配置继续可用。
+模型目录固定协议、端点、视觉能力、上下文窗口、输出上限和凭据来源。两个模拟端点必须互不发送凭据，会话目录和日志不能出现凭据值。原始命令行配置继续可用。
 
 ```sh
 cargo test --offline --locked -p omega-host --test settings
@@ -154,7 +154,7 @@ cargo test --offline --locked -p omega-cli --test stdio --test protocol_contract
 
 ```sh
 cargo test --offline --locked -p omega-runtime --test control
-cargo test --offline --locked -p omega-sqlite --test control
+cargo test --offline --locked -p omega-jsonl --test control
 ```
 
 ### S2 会话树和分支
@@ -162,7 +162,7 @@ cargo test --offline --locked -p omega-sqlite --test control
 分支记录父节点、来源命令和摘要。`/tree`、`/switch`、`/clone`、`/fork` 和 CLI `sessions tree|clone|fork` 只继承已完成的成功历史，不复制审批票据、待决输入或磁盘回滚。
 
 ```sh
-cargo test --offline --locked -p omega-sqlite --test control
+cargo test --offline --locked -p omega-jsonl --test control
 cargo test --offline --locked -p omega-cli --test workflow
 ```
 
@@ -241,7 +241,7 @@ sh scripts/live-check.sh --dist /tmp/omega-dist-1.14 --output /tmp/omega-live \
 
 ### R3 交付支持矩阵
 
-2026-12-24 在 Linux x86_64 完成 R3 单架构验收。使用同一 1.14.0 分发包和隔离 HOME，完成四个程序的版本与哈希核对、1.9.0 升级、回退、备份恢复、v1 到 v3 SQLite 迁移、三个 Cargo.lock 的依赖审计，以及一次性 RSA 测试签名的正反例。Rust/Cargo 1.97.1 的独立工具链检查也通过，工作区测试为 237 passed、0 failed。证据见 `evidence/1.14.0-linux-x86_64/delivery/report.json` 和 `toolchain/report.json`。这次演练只覆盖 Linux x86_64 和测试签名。生产签名和下载复核另见[发布清单](../release-approval-checklist.md)。
+2026-12-24 在 Linux x86_64 完成 R3 单架构验收。使用同一 1.14.0 分发包和隔离 HOME，完成四个程序的版本与哈希核对、1.9.0 升级、回退、备份恢复、v1 到 v3 JSONL 迁移、三个 Cargo.lock 的依赖审计，以及一次性 RSA 测试签名的正反例。Rust/Cargo 1.97.1 的独立工具链检查也通过，工作区测试为 237 passed、0 failed。证据见 `evidence/1.14.0-linux-x86_64/delivery/report.json` 和 `toolchain/report.json`。这次演练只覆盖 Linux x86_64 和测试签名。生产签名和下载复核另见[发布清单](../release-approval-checklist.md)。
 
 ## 复核限制
 

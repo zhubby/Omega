@@ -1,5 +1,5 @@
 use omega::*;
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use serde_json::{Value, json};
 use std::{io::Write, path::PathBuf, sync::Arc};
 
@@ -44,7 +44,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         vec![Frame::Text("order shipped".into()), Frame::Done],
     ]);
     let runtime = Runtime::builder(model.clone())
-        .store(Arc::new(SqliteStore::open(directory.join("runs.db"))?))
+        .store(Arc::new(JsonlStore::open(directory.join("sessions"))?))
         .tool(
             ToolSpec::new("lookup", json!({"type": "object"})),
             Orders(log.clone()),

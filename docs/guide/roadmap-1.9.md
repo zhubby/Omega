@@ -10,7 +10,7 @@
 | 1.4 | 估算上下文、预留生成空间、摘要复用、溢出重试 | `cargo test -p omega-runtime --test control` |
 | 1.5 | CLI、ACP 和终端共用文件读取、修改和检查命令 | `cargo test -p omega-coding -p omega-cli` |
 | 1.6 | Responses、Gemini、多服务 MCP、HTTP 和 OAuth 客户端凭据 | `cargo test -p omega-mcp -p omega-rig` |
-| 1.7 | 后台运行、恢复、定时等待、信号、子任务结果回传 | `cargo test -p omega-runtime -p omega-sqlite --test control` |
+| 1.7 | 后台运行、恢复、定时等待、信号、子任务结果回传 | `cargo test -p omega-runtime -p omega-jsonl --test control` |
 | 1.8 | 按需读取历史、并发会话基准、计时和行为评测 | `cargo run -p omega-cli --bin omega -- evals --trials 3` |
 | 1.9 | 交互终端、进程外扩展、会话分支和本机安装回滚 | `cargo test -p omega-cli --test terminal`、`cargo test -p omega-extensions` 和安装测试 |
 
@@ -22,13 +22,13 @@
 cargo fetch --locked
 python3 -B scripts/install.py --prefix "$HOME/.local/omega"
 export PATH="$HOME/.local/omega/bin:$PATH"
-omega --demo --db "$HOME/.local/omega/demo.db"
+omega --demo --session-dir "$HOME/.local/omega/demo.db"
 omega evals --trials 3
 ```
 
-安装目录须由当前用户独占管理。升级时从新版本源码重跑安装命令。安装器通过 `bin` 符号链接选择活动版本，切换前会校验本地 SHA-256。当前源码只安装 `omega`，直接运行进入终端，编辑器和评测分别使用 `omega acp` 和 `omega evals`。用 `--use 版本号` 切回已安装的版本。相同版本的内容有差异时，请选择另一专用目录。摘要只能发现本地文件变化，来源可信度由操作者验证。此操作不修改系统 PATH、不下载发布包、不更新数据库。
+安装目录须由当前用户独占管理。升级时从新版本源码重跑安装命令。安装器通过 `bin` 符号链接选择活动版本，切换前会校验本地 SHA-256。当前源码只安装 `omega`，直接运行进入终端，编辑器和评测分别使用 `omega acp` 和 `omega evals`。用 `--use 版本号` 切回已安装的版本。相同版本的内容有差异时，请选择另一专用目录。摘要只能发现本地文件变化，来源可信度由操作者验证。此操作不修改系统 PATH、不下载发布包、不更新会话目录。
 
-**升级前停止所有写入进程并备份完整数据库。** 在副本上运行 `omega --db COPY --session NAME sessions verify`。1.9 继续读取 SQLite v1 至 v3，新增字段有默认值。旧程序无法解释新输入、等待和并行状态，回退时需恢复对应的数据库备份。数据库和导出可能包含明文对话、执行结果与文件原文。
+**升级前停止所有写入进程并备份完整会话目录。** 在副本上运行 `omega --session-dir COPY --session NAME sessions verify`。1.9 继续读取 JSONL v1 至 v3，新增字段有默认值。旧程序无法解释新输入、等待和并行状态，回退时需恢复对应的会话目录备份。会话目录和导出可能包含明文对话、执行结果与文件原文。
 
 ## 一次编程会话
 
@@ -46,7 +46,7 @@ omega tui --workspace-root "$PWD" --allow-write \
 {"checks":[{"name":"test","program":"/usr/bin/make","args":["test"],"timeout_seconds":60}]}
 ```
 
-命令、参数、超时和目录会进入审批预览。检查程序可以执行工作区代码、写文件和使用网络。环境清理和进程组终止不能隔离不可信仓库。请使用单独的低权限账户或沙箱，并将数据库、MCP 配置、扩展文件、程序和凭据置于可写工作区外。文件能力默认关闭。指定工作区后可按行读取 4 MiB 内的文本，单次结果有 64 KiB 上限。多段修改仅作用于一个文件，最多 32 个互不重叠的唯一匹配。递归发现读取嵌套的 .gitignore，显式路径不受忽略规则限制。
+命令、参数、超时和目录会进入审批预览。检查程序可以执行工作区代码、写文件和使用网络。环境清理和进程组终止不能隔离不可信仓库。请使用单独的低权限账户或沙箱，并将会话目录、MCP 配置、扩展文件、程序和凭据置于可写工作区外。文件能力默认关闭。指定工作区后可按行读取 4 MiB 内的文本，单次结果有 64 KiB 上限。多段修改仅作用于一个文件，最多 32 个互不重叠的唯一匹配。递归发现读取嵌套的 .gitignore，显式路径不受忽略规则限制。
 
 ## CLI 和 ACP
 
@@ -73,6 +73,6 @@ ACP 的可选请求包括 `session/steer`、`session/follow_up`、`session/withd
 - `Builder::child_feedback(true)` 在子任务结束后把有界结果作为不可信数据送回父任务。每次最多 8 条，每条最多 4096 字节。父任务需要给汇总保留推理轮次。子任务没有额外权限。
 - `--trust-reads --parallel-reads 4` 仅跳过内置本地只读工具的单次审批。整个批次需要独立、只读、可重放且无需审批。并行结果按声明顺序提交，混合写入批次保持串行。调度限制为 1 至 64。
 - `--context-window` 按序列化后每三字节约一个 token 加消息开销估算，计入工具结构和输出预留。保留当前输入和最后一个完整工具批次。摘录只保留部分历史文本和结果状态，依据被压缩内容的摘要复用。最小请求超限会明确失败。供应商明确报告溢出且尚无流式内容时，允许缩小历史重试一次。
-- `--history-window N` 只选择最近 N 条历史命令和当前命令。旧命令仍可回放。SQLite 写连接打开后首次加载全量校验，后续在写入事务和版本一致时按窗口读取。默认使用完整历史。单次 CLI 进程通常仍需首次扫描。
-- `cargo run --release -p omega-sqlite --example long_session` 使用 16 条命令窗口和 8000 字符预算。`mixed_sessions` 测量一个长会话和 400 个短会话的启动及完成 p95。两者都用模拟模型。
+- `--history-window N` 只选择最近 N 条历史命令和当前命令。旧命令仍可回放。JSONL 写连接打开后首次加载全量校验，后续在写入事务和版本一致时按窗口读取。默认使用完整历史。单次 CLI 进程通常仍需首次扫描。
+- `cargo run --release -p omega-jsonl --example long_session` 使用 16 条命令窗口和 8000 字符预算。`mixed_sessions` 测量一个长会话和 400 个短会话的启动及完成 p95。两者都用模拟模型。
 - `omega evals` 在新临时目录用固定脚本复现失败、两处修改、复查，并独立检查最终内容与目录范围。默认结果衡量宿主链路。用 `--live --endpoint URL --model NAME` 才会调用实际模型，可能产生费用。用相同模型、仓库、权限、轮次和预算进行比较。不要把离线通过率当作模型能力分数。

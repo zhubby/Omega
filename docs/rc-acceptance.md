@@ -17,10 +17,10 @@ sh scripts/rc-check.sh --output /tmp/omega-1.14-rc --timeout 1800
 
 当前 `scripts/rc_check.py` 定义 17 个阶段。它们依次为 `preflight`、`cargo_version`、`rustc_version`、`python_version`、`source`、`gate`、`build`、`artifacts`、`sdk_format`、`sdk_build`、`sdk_artifact`、`sdk_first`、`sdk_replay`、`cli`、`acp`、`tui` 和 `evals`。
 
-- `source` 导出 `scripts/rc-source-files.txt` 的逐文件快照和 SHA-256。清单必须包含新增 Rust、Python、测试夹具和说明文档，不能含 `target`、数据库、符号链接或清单外文件。
+- `source` 导出 `scripts/rc-source-files.txt` 的逐文件快照和 SHA-256。清单必须包含新增 Rust、Python、测试夹具和说明文档，不能含 `target`、会话目录、符号链接或清单外文件。
 - `gate` 在独立源码中执行格式、Clippy、工作区测试和脚本回归。失败阶段停止后续阶段，后续状态保持 `unverified`。
 - `build` 和 `artifacts` 只接受本轮全新 target 产出的 `omega`。
-- `sdk_format`、`sdk_build`、`sdk_artifact` 检查独立 SDK workspace。`sdk_first` 与 `sdk_replay` 通过两个进程验证首次请求和 SQLite 重开，要求模型请求为 2/0，工具总调用保持 1。
+- `sdk_format`、`sdk_build`、`sdk_artifact` 检查独立 SDK workspace。`sdk_first` 与 `sdk_replay` 通过两个进程验证首次请求和 JSONL 重开，要求模型请求为 2/0，工具总调用保持 1。
 - `cli` 和 `acp` 将 `OMEGA_TEST_CLI_BIN`、`OMEGA_TEST_ACP_BIN` 指向同一个 `omega` 文件。ACP 测试在启动时添加首个参数 `acp`。两组测试分别覆盖 JSON、审批、拒绝、技能、外部核对、重连和无重复工具调用。
 - `tui` 启动 `omega tui --help`，并保留全屏终端与管道模式的定向测试。`evals` 启动 `omega evals --trials 1`，确认发布产物可运行。
 
@@ -28,7 +28,7 @@ sh scripts/rc-check.sh --output /tmp/omega-1.14-rc --timeout 1800
 
 ## 源码快照和安全边界
 
-`scripts/rc-source-files.txt` 是人工审阅的逐文件清单，不是 Git commit 身份，也不是凭证扫描器。脚本拒绝缺失、重复、越界、隐藏目录、符号链接、数据库和非允许文件类型。构建脚本和测试程序拥有普通操作系统权限，未提供网络或进程沙箱。MCP、扩展、检查程序、工作区代码和数据库应放在操作者控制的路径，使用专用低权限账户或外部沙箱。
+`scripts/rc-source-files.txt` 是人工审阅的逐文件清单，不是 Git commit 身份，也不是凭证扫描器。脚本拒绝缺失、重复、越界、隐藏目录、符号链接、会话目录和非允许文件类型。构建脚本和测试程序拥有普通操作系统权限，未提供网络或进程沙箱。MCP、扩展、检查程序、工作区代码和会话目录应放在操作者控制的路径，使用专用低权限账户或外部沙箱。
 
 报告和日志保留在输出目录。中断、SIGKILL 或断电可能无法写出最终报告。源码身份来自导出内容，不能替代签名、干净 checkout 或可重现构建证明。
 
@@ -57,7 +57,7 @@ sh scripts/rc-check.sh --output /tmp/omega-rc-new-run --timeout 1800
 
 ## 源码和产物
 
-`scripts/rc-source-files.txt` 是逐文件清单，包含当前未跟踪但属于项目的源码、测试、夹具、文档和两个锁文件。不是 `git archive HEAD`，也不表示已经取得干净 Git checkout。脚本拒绝缺失、重复、越界路径、符号链接、隐藏目录、数据库和非允许类型；只复制清单内文件。清单需要人工评审，不能把这等同于通用凭证扫描器。
+`scripts/rc-source-files.txt` 是逐文件清单，包含当前未跟踪但属于项目的源码、测试、夹具、文档和两个锁文件。不是 `git archive HEAD`，也不表示已经取得干净 Git checkout。脚本拒绝缺失、重复、越界路径、符号链接、隐藏目录、会话目录和非允许类型；只复制清单内文件。清单需要人工评审，不能把这等同于通用凭证扫描器。
 
 目录布局：
 
@@ -79,7 +79,7 @@ work/                    SDK 演练数据和命令工作目录
 2. 导出源码与校验清单，建立独立构建目录。
 3. 在独立源码运行完整 M19 门禁；其中 Python 编排单元测试使用假 Cargo，不递归执行完整 RC。
 4. 构建 release CLI/ACP，解析 Cargo 产物记录，只接受独立 build 下的可执行文件，复制到 artifacts。
-5. 格式检查并独立构建 `examples/rc_host`；它有自己的 workspace/lockfile，只通过公开 SDK 和 SQLite 适配器消费库。
+5. 格式检查并独立构建 `examples/rc_host`；它有自己的 workspace/lockfile，只通过公开 SDK 和 JSONL 适配器消费库。
 6. 从临时工作目录两次启动迁移后的 SDK 宿主：首次两次模型请求、一次工具调用；重开后零模型请求，工具总调用仍为一次。
 7. CLI 契约测试显式设置 `OMEGA_TEST_CLI_BIN` 指向 artifacts，覆盖 JSON、审批、Skill 变化、外部核对及无重复工具调用。
 8. ACP 契约测试显式设置 `OMEGA_TEST_ACP_BIN` 指向 artifacts，覆盖初始化、事件/状态、重连、受限写入及核对；ACP 子进程的 cwd 使用临时工作区。

@@ -12,6 +12,7 @@ fn json_mode_is_accepted_for_machine_output() {
     .unwrap();
     let result = Command::new(support::binary())
         .current_dir(directory.path())
+        .env("OMEGA_SESSION_DIR", "sessions")
         .args(["--json", "--skills-dir", "skills", "--list-skills"])
         .output()
         .unwrap();
@@ -20,7 +21,7 @@ fn json_mode_is_accepted_for_machine_output() {
     assert_eq!(value[0]["name"], "example");
     assert!(result.stderr.is_empty());
     assert!(!String::from_utf8_lossy(&result.stdout).contains("secret body"));
-    assert!(!directory.path().join("omega.db").exists());
+    assert!(!directory.path().join("sessions").exists());
 }
 
 #[test]
@@ -29,11 +30,12 @@ fn empty_skill_catalog_is_one_json_array() {
     std::fs::create_dir_all(directory.path().join(".omega/skills")).unwrap();
     let result = Command::new(support::binary())
         .current_dir(directory.path())
+        .env("OMEGA_SESSION_DIR", "sessions")
         .args(["--json", "--list-skills"])
         .output()
         .unwrap();
     assert!(result.status.success(), "{result:?}");
     assert_eq!(result.stdout, b"[]\n");
     assert!(result.stderr.is_empty());
-    assert!(!directory.path().join("omega.db").exists());
+    assert!(!directory.path().join("sessions").exists());
 }

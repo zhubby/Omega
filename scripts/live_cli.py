@@ -66,7 +66,7 @@ def accept_cli(binary, source, endpoint, model, protocol, work, timeout):
                   'include its tracking code in the final answer. Never guess the code. '
                   'If the tool is denied, do not retry or call any tool again; explain the denial.')
         command = [str(binary), '--json', '--endpoint', endpoint, '--model', model, '--protocol', protocol,
-                   '--db', str(directory / 'runs.db'), '--id', 'live-1', '--mcp', sys.executable,
+                   '--session-dir', str(directory / 'sessions'), '--id', 'live-1', '--mcp', sys.executable,
                    '--arg', str(source / 'scripts/live_mcp.py'), '--arg', str(directory),
                    '--arg', mode, '--arg', receipt]
         command.append(prompt)

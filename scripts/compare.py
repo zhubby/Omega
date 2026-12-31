@@ -93,7 +93,7 @@ def identities(opts):
 
 
 def omega(opts, task, base, endpoint, deadline, stats):
-    args = [opts.omega, "--db", str(base / "state.db"), "--id", "run",
+    args = [opts.omega, "--session-dir", str(base / "sessions"), "--id", "run",
             "--model", opts.model, "--endpoint", endpoint, "--max-tokens", str(opts.max_tokens),
             "--mcp", sys.executable, "--arg", "-B", "--arg", str(FIXTURE), "--arg", str(base)]
     allowed = {"remote__" + t["name"] for t in catalog(task)}
@@ -109,7 +109,7 @@ def omega(opts, task, base, endpoint, deadline, stats):
         command = ["sessions", "resume", "--approve", ticket["key"]]
     if code or not any("Completed" in row.get("Ended", {}) for row in records(out)):
         raise ValueError("omega_incomplete")
-    code, out, _ = invoke([opts.omega, "--db", str(base / "state.db"), "--id", "run",
+    code, out, _ = invoke([opts.omega, "--session-dir", str(base / "sessions"), "--id", "run",
                            "sessions", "metrics"], base, deadline)
     if code:
         raise ValueError("metrics_missing")

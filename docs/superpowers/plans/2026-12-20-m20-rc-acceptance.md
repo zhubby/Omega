@@ -4,7 +4,7 @@
 
 **Architecture:** Python 标准库编排显式源码导出、离线锁定 Cargo 检查及产物测试；复用现有宿主契约，独立 SDK 示例验证公开接口消费。
 
-**Tech Stack:** Rust、Cargo、Python 3、POSIX sh、现有 SQLite/serde/Tokio。
+**Tech Stack:** Rust、Cargo、Python 3、POSIX sh、现有 JSONL/serde/Tokio。
 
 **Spec:** `docs/superpowers/specs/2026-12-20-m20-rc-acceptance-design.md`
 
@@ -23,7 +23,7 @@
 ## Task 2: 产物级宿主
 
 - [x] CLI/ACP 集成测试增加绝对产物路径覆盖，默认测试行为保持不变。
-- [x] 独立 `examples/rc_host` 使用公开 SDK、脚本模型及 SQLite，两次进程验证模型与工具不重复调用。
+- [x] 独立 `examples/rc_host` 使用公开 SDK、脚本模型及 JSONL，两次进程验证模型与工具不重复调用。
 - [x] 编排器构建 release 产物，复制到 artifacts 后用于宿主验收，保留命令与日志。
 
 ## Task 3: 独立验收与文档

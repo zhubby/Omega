@@ -6,7 +6,7 @@
 
 **Architecture:** `ContextSource` returns host-owned `ContextDocument` values for a query. `LiteralContextSource` performs case-insensitive literal matching and stable ID ordering. `ContextManager` injects fitting matches into the current `Started` input, records per-source counts in `ContextReport`, and includes source configuration in the runtime identity.
 
-**Constraints:** No network, tool calls, session mutation, event variants, vector database, embeddings, cross-session memory, or automatic retries.
+**Constraints:** No network, tool calls, session mutation, event variants, vector session directory, embeddings, cross-session memory, or automatic retries.
 
 ## Tasks
 

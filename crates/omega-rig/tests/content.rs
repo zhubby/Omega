@@ -1,6 +1,6 @@
 use omega::*;
+use omega_jsonl::JsonlStore;
 use omega_rig::{RigModel, RigProtocol};
-use omega_sqlite::SqliteStore;
 use serde_json::{Value, json};
 use std::sync::{
     Arc,
@@ -49,7 +49,7 @@ impl Executor for Lookup {
         Ok(action.call().args.clone())
     }
 }
-fn runtime(server: &MockServer, store: Arc<SqliteStore>, count: Arc<AtomicUsize>) -> Runtime {
+fn runtime(server: &MockServer, store: Arc<JsonlStore>, count: Arc<AtomicUsize>) -> Runtime {
     Runtime::builder(
         RigModel::from_protocol(
             RigProtocol::Gemini,
@@ -86,10 +86,10 @@ async fn signed_interleaved_calls_survive_reopen_and_never_cross_endpoints() {
     .await;
     response(&server, json!([{"text":"ok"}]), true).await;
     let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("sessions.db");
+    let session_dir = dir.path().join("sessions");
     let count = Arc::new(AtomicUsize::default());
     {
-        let store = Arc::new(SqliteStore::open(&db).unwrap());
+        let store = Arc::new(JsonlStore::open(&session_dir).unwrap());
         let rt = runtime(&server, store.clone(), count.clone());
         let run = rt.start_content("session", blocks(), "first").unwrap();
         assert_eq!(run.wait().await.unwrap(), Outcome::Completed("ok".into()));
@@ -125,7 +125,7 @@ async fn signed_interleaved_calls_survive_reopen_and_never_cross_endpoints() {
     }
     let other = MockServer::builder().start().await;
     response(&other, json!([{"text":"continued"}]), true).await;
-    let store = Arc::new(SqliteStore::open_existing(&db).unwrap());
+    let store = Arc::new(JsonlStore::open_existing(&session_dir).unwrap());
     let rt = runtime(&other, store.clone(), count.clone());
     let replay = rt.resume("session", "first").unwrap();
     assert_eq!(

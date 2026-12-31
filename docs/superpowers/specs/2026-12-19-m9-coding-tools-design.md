@@ -25,7 +25,7 @@ M10 补充：现在可停止 ACP 后使用 `omega-acp recovery list/inspect/reso
 | 中断点 | SDK 恢复 | ACP 加载 |
 | --- | --- | --- |
 | `Waiting` 已保存 diff，尚未审批 | 保留原快照，等待原票据决定 | 取消未结束轮次，不复用旧授权 |
-| `Executing` 已保存，未保存工具结果 | 写执行器不可安全重放，转入 `Reconcile` | 返回 `-32003`，数据库记录不变 |
+| `Executing` 已保存，未保存工具结果 | 写执行器不可安全重放，转入 `Reconcile` | 返回 `-32003`，会话目录记录不变 |
 | 文件已发布，工具结果尚未落盘 | 同上，不根据文件看似相同而自行确认成功 | 同上 |
 | 工具结果已提交 | 消费已提交结果，不重复编辑 | 回放工具状态或取消未结束推理 |
 
@@ -33,12 +33,12 @@ M10 补充：现在可停止 ACP 后使用 `omega-acp recovery list/inspect/reso
 
 SDK 同样不能通过取消绕过核对：`try_cancel()` 原子检查当前任务及其子树，存在不可安全重放的 `Executing` 或任何 `Reconcile` 时返回 `Error::ReconciliationRequired`，不改变记录、不取消令牌。子任务提交执行标记时也检查祖先已记录的取消，避免取消与执行标记同时提交的窗口。宿主等待在途结果或完成核对后可重试取消；不承诺已被拒绝的取消请求最终自动生效。便捷 `cancel()` 忽略错误，安全敏感宿主应使用 `try_cancel()`。
 
-人工核对通过 SDK 进行：关闭 ACP 释放 SQLite 独占锁，载入会话最后一条记录，重建原工具目录、模型配置和版本，再以原 `command`、输入和会话 key 调用 `Runtime::start`。等待 `Phase::Reconcile(ticket)`，检查磁盘、`ticket.prepared` 及外部证据；以 `ticket.principal` 调用 `run.reconcile(&ticket.key, principal, output)`，明确记录已核实的成功或失败，然后等待轮次落盘。不要猜测结果、取消核对或重发编辑来尝试恢复。快照缺失或证据不足时保持阻塞。
+人工核对通过 SDK 进行：关闭 ACP 释放 JSONL 独占锁，载入会话最后一条记录，重建原工具目录、模型配置和版本，再以原 `command`、输入和会话 key 调用 `Runtime::start`。等待 `Phase::Reconcile(ticket)`，检查磁盘、`ticket.prepared` 及外部证据；以 `ticket.principal` 调用 `run.reconcile(&ticket.key, principal, output)`，明确记录已核实的成功或失败，然后等待轮次落盘。不要猜测结果、取消核对或重发编辑来尝试恢复。快照缺失或证据不足时保持阻塞。
 
-ACP 会话 key 为 JSON 元组 `("acp-v1", sessionId, canonical_cwd)`；当前版本标识为 JSON 数组 `[endpoint, model, "acp-v2", workspace_enabled, allow_write]`，审批主体为 `acp`，票据有效期 300 秒，工具 binding 为自动生成的 `coding-v1:<workspace-identity>`。重建必须使用原配置与原工作区，否则 Runtime 拒绝接管。版本不匹配时不要直接改库绕过校验。数据库包含全文差异，应放在工作区外并妥善保护。
+ACP 会话 key 为 JSON 元组 `("acp-v1", sessionId, canonical_cwd)`；当前版本标识为 JSON 数组 `[endpoint, model, "acp-v2", workspace_enabled, allow_write]`，审批主体为 `acp`，票据有效期 300 秒，工具 binding 为自动生成的 `coding-v1:<workspace-identity>`。重建必须使用原配置与原工作区，否则 Runtime 拒绝接管。版本不匹配时不要直接改库绕过校验。会话目录包含全文差异，应放在工作区外并妥善保护。
 
 ## 验证
 
 SDK 集成测试验证排序、Unicode 行号、命中摘录、结果限额、二进制与超大文件拒绝、默认只读、实际 diff、审批拒绝、批准创建与替换、正文竞争、重复及重叠命中、符号链接和权限/硬链接行为。
 
-SQLite 子进程分别在准备落盘、执行标记落盘、文件发布后但工具结果提交前、工具结果提交后退出，验证快照稳定、冲突保护和必须人工核对的边界，并覆盖跨目录接管、同路径目录替换和取消后仍可核对。子任务测试覆盖父级取消不能抹去子任务待核对副作用。ACP 标准输入输出夹具验证默认不注册写工具、显式写入 diff、拒绝/批准/过时审批，以及 `Executing`/`Reconcile` 加载不触发模型或修改持久化记录。
+JSONL 子进程分别在准备落盘、执行标记落盘、文件发布后但工具结果提交前、工具结果提交后退出，验证快照稳定、冲突保护和必须人工核对的边界，并覆盖跨目录接管、同路径目录替换和取消后仍可核对。子任务测试覆盖父级取消不能抹去子任务待核对副作用。ACP 标准输入输出夹具验证默认不注册写工具、显式写入 diff、拒绝/批准/过时审批，以及 `Executing`/`Reconcile` 加载不触发模型或修改持久化记录。

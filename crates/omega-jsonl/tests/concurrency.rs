@@ -1,5 +1,5 @@
 use omega::{Error, RunStore, Session};
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,19 +7,19 @@ use std::process::{Child, Command};
 use std::thread;
 use std::time::{Duration, Instant};
 
-const CHILD_ROLE: &str = "OMEGA_SQLITE_CONCURRENCY_CHILD";
-const CHILD_DB: &str = "OMEGA_SQLITE_CONCURRENCY_DB";
-const CHILD_READY: &str = "OMEGA_SQLITE_CONCURRENCY_READY";
-const CHILD_RELEASE: &str = "OMEGA_SQLITE_CONCURRENCY_RELEASE";
+const CHILD_ROLE: &str = "OMEGA_JSONL_CONCURRENCY_CHILD";
+const CHILD_DIR: &str = "OMEGA_JSONL_CONCURRENCY_DIR";
+const CHILD_READY: &str = "OMEGA_JSONL_CONCURRENCY_READY";
+const CHILD_RELEASE: &str = "OMEGA_JSONL_CONCURRENCY_RELEASE";
 const TEST_NAME: &str = "concurrent_open_and_commit_from_processes";
-const CONFLICT_ROLE: &str = "OMEGA_SQLITE_CONFLICT_ROLE";
-const CONFLICT_DB: &str = "OMEGA_SQLITE_CONFLICT_DB";
-const CONFLICT_READY: &str = "OMEGA_SQLITE_CONFLICT_READY";
-const CONFLICT_RELEASE: &str = "OMEGA_SQLITE_CONFLICT_RELEASE";
-const CONFLICT_RESULT: &str = "OMEGA_SQLITE_CONFLICT_RESULT";
+const CONFLICT_ROLE: &str = "OMEGA_JSONL_CONFLICT_ROLE";
+const CONFLICT_DIR: &str = "OMEGA_JSONL_CONFLICT_DIR";
+const CONFLICT_READY: &str = "OMEGA_JSONL_CONFLICT_READY";
+const CONFLICT_RELEASE: &str = "OMEGA_JSONL_CONFLICT_RELEASE";
+const CONFLICT_RESULT: &str = "OMEGA_JSONL_CONFLICT_RESULT";
 const CONFLICT_TEST_NAME: &str = "concurrent_same_session_rejects_stale_revision";
 
-fn commit_empty_session(store: &SqliteStore, key: &str) {
+fn commit_empty_session(store: &JsonlStore, key: &str) {
     store
         .commit(
             key,
@@ -31,8 +31,8 @@ fn commit_empty_session(store: &SqliteStore, key: &str) {
         .unwrap();
 }
 
-fn run_child(role: &str, db: &Path, ready: &Path, release: &Path) {
-    let store = SqliteStore::open_existing(db).unwrap();
+fn run_child(role: &str, sessions: &Path, ready: &Path, release: &Path) {
+    let store = JsonlStore::open_existing(sessions).unwrap();
     if role == "a" {
         fs::write(ready, b"ready").unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -44,11 +44,11 @@ fn run_child(role: &str, db: &Path, ready: &Path, release: &Path) {
     commit_empty_session(&store, role);
 }
 
-fn spawn_child(role: &str, db: &Path, ready: &Path, release: &Path) -> Child {
+fn spawn_child(role: &str, sessions: &Path, ready: &Path, release: &Path) -> Child {
     Command::new(env::current_exe().unwrap())
         .args(["--exact", TEST_NAME, "--nocapture"])
         .env(CHILD_ROLE, role)
-        .env(CHILD_DB, db)
+        .env(CHILD_DIR, sessions)
         .env(CHILD_READY, ready)
         .env(CHILD_RELEASE, release)
         .spawn()
@@ -66,22 +66,22 @@ fn wait_for(path: &Path) {
 #[test]
 fn concurrent_open_and_commit_from_processes() {
     if let Ok(role) = env::var(CHILD_ROLE) {
-        let db = PathBuf::from(env::var_os(CHILD_DB).unwrap());
+        let sessions = PathBuf::from(env::var_os(CHILD_DIR).unwrap());
         let ready = PathBuf::from(env::var_os(CHILD_READY).unwrap());
         let release = PathBuf::from(env::var_os(CHILD_RELEASE).unwrap());
-        run_child(&role, &db, &ready, &release);
+        run_child(&role, &sessions, &ready, &release);
         return;
     }
 
     let directory = tempfile::tempdir().unwrap();
-    let db = directory.path().join("concurrent.db");
+    let sessions = directory.path().join("concurrent");
     let ready = directory.path().join("ready");
     let release = directory.path().join("release");
-    drop(SqliteStore::open(&db).unwrap());
+    drop(JsonlStore::open(&sessions).unwrap());
 
-    let mut first = spawn_child("a", &db, &ready, &release);
+    let mut first = spawn_child("a", &sessions, &ready, &release);
     wait_for(&ready);
-    let mut second = spawn_child("b", &db, &ready, &release);
+    let mut second = spawn_child("b", &sessions, &ready, &release);
     let second_status = second.wait().unwrap();
     fs::write(&release, b"release").unwrap();
     let first_status = first.wait().unwrap();
@@ -95,18 +95,18 @@ fn concurrent_open_and_commit_from_processes() {
         "second child failed with {second_status}"
     );
 
-    let store = SqliteStore::open_existing(&db).unwrap();
+    let store = JsonlStore::open_existing(&sessions).unwrap();
     assert_eq!(store.session_keys().unwrap(), ["a", "b"]);
 }
 
 #[test]
 fn concurrent_same_session_rejects_stale_revision() {
     if let Ok(role) = env::var(CONFLICT_ROLE) {
-        let db = PathBuf::from(env::var_os(CONFLICT_DB).unwrap());
+        let sessions = PathBuf::from(env::var_os(CONFLICT_DIR).unwrap());
         let ready = PathBuf::from(env::var_os(CONFLICT_READY).unwrap());
         let release = PathBuf::from(env::var_os(CONFLICT_RELEASE).unwrap());
         let result_path = PathBuf::from(env::var_os(CONFLICT_RESULT).unwrap());
-        let store = SqliteStore::open_existing(db).unwrap();
+        let store = JsonlStore::open_existing(sessions).unwrap();
         let mut next = store.load("shared").unwrap();
         next.revision += 1;
         fs::write(ready.join(&role), b"ready").unwrap();
@@ -125,13 +125,13 @@ fn concurrent_same_session_rejects_stale_revision() {
     }
 
     let directory = tempfile::tempdir().unwrap();
-    let db = directory.path().join("conflict.db");
+    let sessions = directory.path().join("conflict");
     let ready = directory.path().join("ready");
     let release = directory.path().join("release");
     let result_a = directory.path().join("result-a");
     let result_b = directory.path().join("result-b");
     fs::create_dir(&ready).unwrap();
-    let store = SqliteStore::open(&db).unwrap();
+    let store = JsonlStore::open(&sessions).unwrap();
     store
         .commit(
             "shared",
@@ -147,7 +147,7 @@ fn concurrent_same_session_rejects_stale_revision() {
         Command::new(env::current_exe().unwrap())
             .args(["--exact", CONFLICT_TEST_NAME, "--nocapture"])
             .env(CONFLICT_ROLE, role)
-            .env(CONFLICT_DB, &db)
+            .env(CONFLICT_DIR, &sessions)
             .env(CONFLICT_READY, &ready)
             .env(CONFLICT_RELEASE, &release)
             .env(CONFLICT_RESULT, result)
@@ -168,7 +168,7 @@ fn concurrent_same_session_rejects_stale_revision() {
     outcomes.sort();
     assert_eq!(outcomes, ["0", "1"]);
     assert_eq!(
-        SqliteStore::open_existing(&db)
+        JsonlStore::open_existing(&sessions)
             .unwrap()
             .load("shared")
             .unwrap()

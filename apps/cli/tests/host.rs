@@ -2,7 +2,7 @@ use std::process::Command;
 mod support;
 
 #[test]
-fn list_skills_without_runtime_or_database() {
+fn list_skills_without_runtime_or_session_directory() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("skills/example")).unwrap();
     std::fs::write(
@@ -12,13 +12,14 @@ fn list_skills_without_runtime_or_database() {
     .unwrap();
     let result = Command::new(support::binary())
         .current_dir(dir.path())
+        .env("OMEGA_SESSION_DIR", "sessions")
         .args(["--skills-dir", "skills", "--list-skills"])
         .output()
         .unwrap();
     assert!(result.status.success(), "{result:?}");
     let output = String::from_utf8(result.stdout).unwrap();
     assert!(output.contains("example") && !output.contains("secret body"));
-    assert!(!dir.path().join("omega.db").exists());
+    assert!(!dir.path().join("sessions").exists());
 }
 
 #[test]
@@ -47,9 +48,10 @@ fn approval(with_skill: bool) {
         }
         command
             .current_dir(dir.path())
+            .env("OMEGA_SESSION_DIR", "sessions")
             .args([
-                "--db",
-                "test.db",
+                "--session-dir",
+                "test-sessions",
                 "--id",
                 "q1",
                 "--demo",
@@ -99,14 +101,14 @@ fn approval(with_skill: bool) {
 
 fn order(
     cwd: &std::path::Path,
-    db: &std::path::Path,
+    session_dir: &std::path::Path,
     id: &str,
     extra: &[&str],
 ) -> std::process::Output {
     Command::new(support::binary())
         .current_dir(cwd)
-        .arg("--db")
-        .arg(db)
+        .arg("--session-dir")
+        .arg(session_dir)
         .args([
             "--id",
             id,
@@ -132,13 +134,13 @@ fn order(
 #[test]
 fn trace_files_correlate_approval_and_resume_without_exposing_content() {
     let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("runs.db");
+    let session_dir = dir.path().join("runs-sessions");
     let id = "private-command";
     let session = "private-session";
     let invoke = |path, extra: &[&str]| {
         let mut args = vec!["--session", session, "--trace-file", path];
         args.extend_from_slice(extra);
-        order(dir.path(), &db, id, &args)
+        order(dir.path(), &session_dir, id, &args)
     };
     let waiting = invoke("waiting.jsonl", &[]);
     assert_eq!(waiting.status.code(), Some(20), "{waiting:?}");
@@ -223,18 +225,18 @@ fn trace_files_correlate_approval_and_resume_without_exposing_content() {
 fn approval_is_bound_to_the_mcp_working_directory() {
     let first = tempfile::tempdir().unwrap();
     let other = tempfile::tempdir().unwrap();
-    let db = first.path().join("runs.db");
-    let waiting = order(first.path(), &db, "order", &[]);
+    let session_dir = first.path().join("runs-sessions");
+    let waiting = order(first.path(), &session_dir, "order", &[]);
     assert_eq!(waiting.status.code(), Some(20));
     let ticket: omega::Ticket = serde_json::from_slice(&waiting.stderr).unwrap();
     let decision = ["--approve", &ticket.key];
-    let moved = order(other.path(), &db, "order", &decision);
+    let moved = order(other.path(), &session_dir, "order", &decision);
     assert!(!moved.status.success());
     assert!(String::from_utf8_lossy(&moved.stderr).contains("Configuration"));
     assert!(!other.path().join("tool-calls").exists());
     assert!(!first.path().join("tool-calls").exists());
     assert!(
-        order(first.path(), &db, "order", &decision)
+        order(first.path(), &session_dir, "order", &decision)
             .status
             .success()
     );
@@ -247,15 +249,15 @@ fn approval_is_bound_to_the_mcp_working_directory() {
 #[test]
 fn expired_approval_resumes_without_executing_or_blocking_the_session() {
     use omega::{Phase, RunStore};
-    use omega_sqlite::SqliteStore;
+    use omega_jsonl::JsonlStore;
 
     for flag in [None, Some("--approve"), Some("--reject")] {
         let dir = tempfile::tempdir().unwrap();
-        let db = dir.path().join("runs.db");
-        let waiting = order(dir.path(), &db, "first", &[]);
+        let session_dir = dir.path().join("runs-sessions");
+        let waiting = order(dir.path(), &session_dir, "first", &[]);
         assert_eq!(waiting.status.code(), Some(20));
         let key = {
-            let store = SqliteStore::open_existing(&db).unwrap();
+            let store = JsonlStore::open_existing(&session_dir).unwrap();
             let mut saved = store.load("local").unwrap();
             let Phase::Waiting(ticket) = &mut saved.runs[0].phase else {
                 panic!("expected approval");
@@ -269,11 +271,17 @@ fn expired_approval_resumes_without_executing_or_blocking_the_session() {
         let extra = flag
             .map(|name| vec![name, key.as_str()])
             .unwrap_or_default();
-        let expired = order(dir.path(), &db, "first", &extra);
+        let expired = order(dir.path(), &session_dir, "first", &extra);
         assert!(expired.status.success(), "{expired:?}");
         assert!(String::from_utf8_lossy(&expired.stdout).contains("approval expired"));
-        assert_eq!(order(dir.path(), &db, "first", &[]).stdout, expired.stdout);
-        assert_eq!(order(dir.path(), &db, "next", &[]).status.code(), Some(20));
+        assert_eq!(
+            order(dir.path(), &session_dir, "first", &[]).stdout,
+            expired.stdout
+        );
+        assert_eq!(
+            order(dir.path(), &session_dir, "next", &[]).status.code(),
+            Some(20)
+        );
         assert!(!dir.path().join("tool-calls").exists());
     }
 }
@@ -281,21 +289,22 @@ fn expired_approval_resumes_without_executing_or_blocking_the_session() {
 #[test]
 fn session_commands_replay_offline_and_only_resume_dispatches() {
     let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("runs.db");
+    let session_dir = dir.path().join("runs-sessions");
     let invoke = |args: &[&str]| {
         Command::new(support::binary())
             .current_dir(dir.path())
-            .arg("--db")
-            .arg(&db)
+            .env("OMEGA_SESSION_DIR", "sessions")
+            .arg("--session-dir")
+            .arg(&session_dir)
             .args(args)
             .output()
             .unwrap()
     };
     for action in ["list", "inspect", "replay", "export", "resume"] {
         assert!(!invoke(&["sessions", action]).status.success());
-        assert!(!db.exists());
+        assert!(!session_dir.exists());
     }
-    let waiting = order(dir.path(), &db, "first", &[]);
+    let waiting = order(dir.path(), &session_dir, "first", &[]);
     let ticket: omega::Ticket = serde_json::from_slice(&waiting.stderr).unwrap();
     let pending = invoke(&["sessions", "replay"]);
     assert_eq!(pending.status.code(), Some(20), "{pending:?}");
@@ -343,10 +352,15 @@ fn session_commands_replay_offline_and_only_resume_dispatches() {
     ]);
     assert!(result.status.success(), "{result:?}");
     assert_eq!(
-        order(dir.path(), &db, "second", &[]).status.code(),
+        order(dir.path(), &session_dir, "second", &[]).status.code(),
         Some(20)
     );
-    let before = std::fs::read(&db).unwrap();
+    let session_file = std::fs::read_dir(&session_dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
+        .unwrap();
+    let before = std::fs::read(&session_file).unwrap();
     let list = invoke(&["sessions", "list"]);
     assert_eq!(list.stdout, b"[\"local\"]\n");
     let inspect = invoke(&["sessions", "inspect", "--session", "local"]);
@@ -394,7 +408,7 @@ fn session_commands_replay_offline_and_only_resume_dispatches() {
     }
     let conflict = invoke(&["--id", "first", "changed", "--mcp", "missing-server"]);
     assert!(String::from_utf8_lossy(&conflict.stderr).contains("CommandConflict"));
-    assert_eq!(std::fs::read(db).unwrap(), before);
+    assert_eq!(std::fs::read(session_file).unwrap(), before);
     assert_eq!(
         std::fs::read_to_string(dir.path().join("tool-calls")).unwrap(),
         "order\n"
@@ -405,18 +419,19 @@ fn session_commands_replay_offline_and_only_resume_dispatches() {
 fn failed_commands_replay_their_exit_code_without_a_provider() {
     use omega::{RunStore, Session};
     let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("omega.db");
+    let session_dir = dir.path().join("sessions");
     let snapshot: Session = serde_json::from_value(serde_json::json!({
         "revision":1,"runs":[{"command":"failed","events":[{"Started":"sessions"},{"Ended":{"Failed":"unavailable"}}],
         "phase":"Ready","cancelled":false,"config":"old"}]
     })).unwrap();
-    omega_sqlite::SqliteStore::open(&db)
+    omega_jsonl::JsonlStore::open(&session_dir)
         .unwrap()
         .commit("local", &snapshot)
         .unwrap();
     let invoke = |args: &[&str]| {
         Command::new(support::binary())
             .current_dir(dir.path())
+            .env("OMEGA_SESSION_DIR", "sessions")
             .args(args)
             .output()
             .unwrap()
@@ -456,13 +471,14 @@ fn pagination_is_opt_in_and_does_not_change_failure_status() {
     events.push(json!({"Ended":{"Failed":"unavailable"}}));
     runs[100]["events"] = events.into();
     let session: Session = serde_json::from_value(json!({"revision":1, "runs":runs})).unwrap();
-    omega_sqlite::SqliteStore::open(dir.path().join("omega.db"))
+    omega_jsonl::JsonlStore::open(dir.path().join("sessions"))
         .unwrap()
         .commit("local", &session)
         .unwrap();
     let invoke = |args: &[&str]| {
         Command::new(support::binary())
             .current_dir(dir.path())
+            .env("OMEGA_SESSION_DIR", "sessions")
             .arg("sessions")
             .args(args)
             .output()
@@ -494,7 +510,7 @@ fn sessions_verify_reports_a_redacted_integrity_summary() {
     use omega::{RunStore, Session};
     use serde_json::json;
     let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("verify.db");
+    let session_dir = dir.path().join("verify-sessions");
     let snapshot: Session = serde_json::from_value(json!({
         "revision": 1,
         "runs": [{
@@ -504,7 +520,7 @@ fn sessions_verify_reports_a_redacted_integrity_summary() {
         }]
     }))
     .unwrap();
-    omega_sqlite::SqliteStore::open(&db)
+    omega_jsonl::JsonlStore::open(&session_dir)
         .unwrap()
         .commit("private-session", &snapshot)
         .unwrap();
@@ -513,8 +529,8 @@ fn sessions_verify_reports_a_redacted_integrity_summary() {
         .args([
             "sessions",
             "verify",
-            "--db",
-            "verify.db",
+            "--session-dir",
+            "verify-sessions",
             "--session",
             "private-session",
         ])
@@ -537,13 +553,13 @@ fn sessions_verify_reports_a_redacted_integrity_summary() {
 }
 
 #[test]
-fn sessions_verify_does_not_create_a_missing_database() {
+fn sessions_verify_does_not_create_a_missing_session_directory() {
     let dir = tempfile::tempdir().unwrap();
     let output = Command::new(support::binary())
         .current_dir(&dir)
-        .args(["sessions", "verify", "--db", "missing.db"])
+        .args(["sessions", "verify", "--session-dir", "missing-sessions"])
         .output()
         .unwrap();
     assert!(!output.status.success());
-    assert!(!dir.path().join("missing.db").exists());
+    assert!(!dir.path().join("missing-sessions").exists());
 }

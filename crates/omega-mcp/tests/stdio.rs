@@ -13,7 +13,7 @@ fn approval_survives_host_restart() {
             .build()
             .unwrap()
             .block_on(async {
-                let store = omega_sqlite::SqliteStore::open(dir.path().join("db")).unwrap();
+                let store = omega_jsonl::JsonlStore::open(dir.path().join("sessions")).unwrap();
                 let model = if initial {
                     script()
                 } else {

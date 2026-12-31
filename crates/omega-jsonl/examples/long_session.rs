@@ -1,9 +1,9 @@
-//! Offline SQLite workload. Run with --release for meaningful timing.
+//! Offline JSONL workload. Run with --release for meaningful timing.
 use omega::{
     CancellationToken, ContextBudget, ContextManager, Frame, Model, ModelRequest, ModelStream,
     Outcome, RecoveryState, RunStore, Runtime,
 };
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use std::{sync::Arc, time::Instant};
 
 // Avoid retaining a copy of every model request in the measurement.
@@ -27,8 +27,8 @@ fn rss_kib() -> Option<u64> {
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
-    let path = dir.path().join("sessions.db");
-    let store = Arc::new(SqliteStore::open(&path)?);
+    let path = dir.path().join("sessions");
+    let store = Arc::new(JsonlStore::open(&path)?);
     let runtime = Runtime::builder(Answer)
         .history_window(16)
         .context(ContextManager::new(ContextBudget::characters(8_000)))
@@ -56,7 +56,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     drop(runtime);
     drop(store);
-    let store = Arc::new(SqliteStore::open_existing(&path)?);
+    let store = Arc::new(JsonlStore::open_existing(&path)?);
     let session = store.load("single-session")?;
     assert_eq!(session.runs.len(), 1_000);
     assert_eq!(session.recovery_state()?, RecoveryState::Completed);

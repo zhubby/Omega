@@ -19,6 +19,6 @@ reqwest = { version = "0.13", default-features = false, features = ["native-tls"
 tracing.workspace = true
 
 [dev-dependencies]
-omega-sqlite = { path = "../omega-sqlite" }
+omega-jsonl = { path = "../omega-jsonl" }
 tempfile = "3"
 wiremock = "0.6"

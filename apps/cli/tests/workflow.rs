@@ -8,13 +8,14 @@ fn suspended_command_reopens_and_forks_without_dispatch() {
     let run = |args: &[&str]| {
         Command::new(support::binary())
             .current_dir(temp.path())
+            .env("OMEGA_SESSION_DIR", "sessions")
             .args(args)
             .output()
             .unwrap()
     };
     let common = [
-        "--db",
-        "runs.db",
+        "--session-dir",
+        "runs-sessions",
         "--session",
         "demo",
         "--id",
@@ -47,8 +48,8 @@ fn suspended_command_reopens_and_forks_without_dispatch() {
     .concat());
     assert!(complete.status.success(), "{complete:?}");
     let base = [
-        "--db",
-        "runs.db",
+        "--session-dir",
+        "runs-sessions",
         "--session",
         "demo",
         "--id",
@@ -61,8 +62,8 @@ fn suspended_command_reopens_and_forks_without_dispatch() {
     let fork = run(&[&base[..], &["fork", "--to", "branch"]].concat());
     assert!(fork.status.success(), "{fork:?}");
     let branch = run(&[
-        "--db",
-        "runs.db",
+        "--session-dir",
+        "runs-sessions",
         "--session",
         "branch",
         "sessions",
@@ -81,6 +82,7 @@ fn invalid_model_options_fail_before_persisting_a_command() {
     let temp = tempfile::tempdir().unwrap();
     let output = Command::new(support::binary())
         .current_dir(temp.path())
+        .env("OMEGA_SESSION_DIR", "sessions")
         .args([
             "--protocol",
             "messages",

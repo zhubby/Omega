@@ -2,9 +2,9 @@
 
 **Goal:** 建立面向 1.0.0 RC 的离线契约回归、兼容样本和单命令发布门禁。
 
-**Architecture:** 复用 Rust 集成测试、Python stdio 夹具和临时 SQLite 数据库；独立 POSIX shell 脚本聚合现有 Cargo 检查。
+**Architecture:** 复用 Rust 集成测试、Python stdio 夹具和临时 JSONL 会话目录；独立 POSIX shell 脚本聚合现有 Cargo 检查。
 
-**Tech Stack:** Rust、Cargo、POSIX sh、Python 3、现有 serde_json/rusqlite/tempfile。
+**Tech Stack:** Rust、Cargo、POSIX sh、Python 3、现有 serde_json/rujsonl/tempfile。
 
 **Spec:** `docs/superpowers/specs/2026-12-20-m19-release-gates-design.md`
 
@@ -22,8 +22,8 @@
 
 ## Task 2: 兼容矩阵
 
-- [x] 在 `crates/omega-sqlite/tests/fixtures/release-snapshots.json` 保存固定版本/恢复样本。
-- [x] 新增 SQLite 集成测试验证读取、分类、默认字段、拒绝及逻辑行不变；复用现有崩溃恢复测试验证无副作用重放。
+- [x] 在 `crates/omega-jsonl/tests/fixtures/release-snapshots.json` 保存固定版本/恢复样本。
+- [x] 新增 JSONL 集成测试验证读取、分类、默认字段、拒绝及逻辑行不变；复用现有崩溃恢复测试验证无副作用重放。
 - [x] 为 ACP 初始化响应和全部错误码添加固定 JSON 断言及真实 stdio 初始化/错误测试。
 - [x] 扩展 CLI fixture 和黑盒测试，逐行解析事件，验证退出码 20/21、审批重启、人工核对与零重复工具调用。
 - [x] 固定 ContextReport/SubtaskReport 公共 JSON 序列化样本。

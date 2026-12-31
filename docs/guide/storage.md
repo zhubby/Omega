@@ -1,74 +1,68 @@
 # Storage and Compatibility
 
-`omega-sqlite` stores sessions with revision checks in a SQLite database that can
-be shared by the CLI, TUI, ACP, and SDK hosts running in separate processes.
-The adapter enables SQLite WAL mode. Readers continue while another process
-commits, and write transactions wait briefly for a concurrent writer before
-returning a storage error. Revision checks still reject stale snapshots, so
-concurrent writers cannot silently overwrite one another.
+Omega persists sessions as append-only JSONL journals. The format follows Pi's
+session convention. Each file starts with a `type: "session"` header and then
+contains entries linked by `id` and `parentId`. Runtime checkpoints use
+`type: "custom"` with `customType: "omega.run"`. Ordinary conversation entries
+are projected as Pi-compatible `type: "message"` records.
 
-For offline inspection and backup verification, use `SqliteStore::open_read_only(path)`.
-It opens an existing database with SQLite's read-only and `query_only` flags, so it does
-not create a missing file or block WAL writers. `SqliteStore::verify()`
-loads and recovery-checks every session and returns the number of valid sessions. A
-read-only store cannot commit changes.
+## File location
 
-## Snapshot versions
+By default Omega uses a Pi-compatible directory scoped to the current working
+directory.
 
-SQLite reads snapshot versions 1, 2, and 3. A successful write upgrades that session to v3. Older binaries cannot read v3, so back up the database before upgrading.
-
-Version 3 stores the current command in `sessions` and immutable prior commands in `session_runs`. Appending a command archives the previous head and updates the new head in one transaction. Later phases update only the current record. Missing archive rows, invalid JSON, revision mismatches, and unsupported versions are rejected.
-
-`RunStore::commit` remains available for complete snapshots. Custom stores inherit a full-snapshot fallback for `commit_latest`.
-
-## Long sessions
-
-Run the repeatable workload with:
-
-```sh
-cargo run --locked --offline --release -p omega-sqlite --example long_session
+```text
+~/.pi/agent/sessions/--<sanitized-cwd>--/
 ```
 
-It executes 1,000 commands, reopens the database, validates recovery, and replays the first command. It reports memory and latency for each 50-command window. The stored history remains available to inspection and export.
+Each session is stored in a file named `<timestamp>_<session-id>.jsonl`. Set
+`OMEGA_SESSION_DIR` or pass `--session-dir DIR` to select another directory.
+The directory contains plaintext prompts, model output, tool arguments, tool
+results, approval tickets, and prepared file contents. Keep it private.
 
-For a longer offline test, run the release build with a simulated model and temporary database.
+## API
 
-```sh
-cargo test --release --offline --locked -p omega-sqlite --test fault_injection \
-  ten_thousand_commands_survive_reopen_and_replay -- --ignored --nocapture
+`omega_jsonl::JsonlStore` implements `RunStore` and supports loading, append-only
+commits, revision conflict checks, suffix commits for history windows, paging,
+read-only verification, recovery, and branch creation. `open_read_only` never
+creates a missing directory and refuses all writes.
+
+```rust
+use omega_jsonl::JsonlStore;
+use std::sync::Arc;
+
+let store = Arc::new(JsonlStore::open("/var/lib/omega/sessions")?);
+let runtime = omega::Runtime::builder(model)
+    .store(store)
+    .build()?;
 ```
 
-It runs 10,000 commands in one session, reopens the database, checks every command in pages of 127, reads the final events, and replays the first command without calling the model. The default tests cover archive corruption, process lock contention, failed commits before dispatch and after a write, and cancellation at a tool deadline.
+Writes append complete JSON lines and call `sync_all`. A torn final line is
+ignored during recovery. A complete malformed line, broken parent link, skipped
+revision, invalid record, or unsupported future version fails closed. The last
+valid checkpoint remains available for a retry after an interrupted append.
 
-## Integrity verification
+## Inspect and verify
 
-The CLI command `sessions verify` loads and validates the complete session, including replay ordering and duplicate command IDs, then prints a redacted JSON summary. It does not start a model or modify SQLite.
-
-```sh
-omega --db omega.db sessions verify --session local
-```
-
-A successful result contains `revision`, command and event counts, terminal `status`, recovery classification, and `valid: true`. A damaged or inconsistent session exits with an error and produces no success summary.
-
-## Command and event pages
-
-`RunStore::page(session, offset, limit)` returns a `SessionPage` with `revision`, `offset`, `total`, `runs`, and `has_more`. Offsets count commands from zero. A zero limit returns `Error::Cursor`. An offset at or beyond the end returns an empty page. Compare revisions across reads if you need a consistent view while work continues.
+The CLI reads sessions offline without starting a model.
 
 ```sh
-omega --db omega.db sessions inspect --offset 0 --limit 50
-omega --db omega.db sessions replay --id command-42 --offset 0 --limit 20
+omega --session-dir /var/lib/omega/sessions sessions list
+omega --session-dir /var/lib/omega/sessions sessions verify --session local
+omega --session-dir /var/lib/omega/sessions sessions inspect --offset 0 --limit 50
+omega --session-dir /var/lib/omega/sessions sessions replay --id command-42 --offset 0 --limit 20
 ```
 
-`inspect` counts commands. `replay` counts events inside one command. Omitting both flags preserves the original full output. A partial replay returns the original exit code and any pending ticket even when the displayed window excludes the last event.
+`verify` validates the complete event history, duplicate command IDs, recovery
+state, checkpoint chain, and JSONL framing. `page` and `event_page` expose
+bounded command and event reads with explicit cursors.
 
-SQLite v3 reads the current record and selects archived commands by ordinal range. `SqliteStore::command` locates one command by ID or selects the latest. `SqliteStore::event_page` uses an absolute event cursor across commands. SQLite scans event counts up to the requested range and decodes the matching archive records. An event cursor at the end returns an empty page. A cursor beyond the end returns `Error::Cursor`. A single large command still has to be decoded in full. ID lookups and event counts can scan the archive.
+## Compatibility
 
-Page validation checks the returned records and requested ordinals. Use `load` followed by `Session::recovery_state()` to check the entire history, including duplicate IDs across pages. Starting or resuming a command still validates the full session. The in-memory store clones only the requested records. Older v1/v2 snapshots and custom stores using the default `page` implementation load the full snapshot.
+Current files use snapshot version 3. Versions 1 through 3 are accepted for
+JSON-compatible checkpoints. Unknown future versions are rejected. The storage
+format is append-only and intentionally has no database migration layer.
 
-## Observability
-
-The CLI and ACP leave diagnostics off by default. Use `--trace-file PATH` to write JSON Lines to a new file. Existing files are refused. On Unix the file is created with owner-only permissions. Use a separate path for each process and keep logs private. The protocol streams and approval tickets retain their normal formats.
-
-SDK hosts can install a `tracing` subscriber for `omega::runtime`, `omega::model`, and `omega::mcp`. The `run_opened` event associates a session and command with a run ID. Asynchronous events carry that ID in the `omega_run` span. The runtime records timings, byte counts, status, retries, approvals, timeouts, and reconciliation without including prompts, model output, tool arguments, results, or ticket keys.
-
-Identifiers use the first eight bytes of SHA-256 so the same ID can be correlated across restarts. These labels are unsalted. Short or predictable identifiers can be guessed. Diagnostics are best effort and never replace the committed event history.
+Pi's richer entry types remain readable as ordinary JSONL entries. Omega uses
+its `omega.run` custom entries as the authoritative runtime state and keeps the
+Pi message projection for inspection and tooling interoperability.

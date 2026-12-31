@@ -1,13 +1,13 @@
 [
   {
-    "name": "legacy-v1-completed", "version": 1, "expected": "completed",
+    "name": "minimal-completed", "version": 3, "expected": "completed",
     "session": {"revision": 1, "runs": [{
       "command": "cmd", "config": "v1", "cancelled": false, "phase": "Ready",
       "events": [{"Started": "input"}, {"Ended": {"Completed": "done"}}]
     }]}
   },
   {
-    "name": "current-v2-resume", "version": 2, "expected": "resume",
+    "name": "current-resume", "version": 3, "expected": "resume",
     "session": {"revision": 1, "runs": [{
       "command": "cmd", "config": "v1", "cancelled": false, "phase": "Ready",
       "events": [{"Started": "input"}], "limits": [8, 8], "lifecycle": [],
@@ -15,7 +15,7 @@
     }]}
   },
   {
-    "name": "legacy-v1-approval", "version": 1, "expected": "approval",
+    "name": "minimal-approval", "version": 3, "expected": "approval",
     "session": {"revision": 1, "runs": [{
       "command": "cmd", "config": "v1", "cancelled": false,
       "events": [{"Started": "input"}, {"Assistant": {"text": "", "calls": [{"id": "call", "name": "write", "args": {}}]}}],
@@ -23,7 +23,7 @@
     }]}
   },
   {
-    "name": "current-v2-executing", "version": 2, "expected": "reconcile",
+    "name": "current-executing", "version": 3, "expected": "reconcile",
     "session": {"revision": 1, "runs": [{
       "command": "cmd", "config": "v1", "cancelled": false,
       "events": [{"Started": "input"}, {"Assistant": {"text": "", "calls": [{"id": "call", "name": "write", "args": {}}]}}],
@@ -31,7 +31,7 @@
     }]}
   },
   {
-    "name": "current-v2-reconcile", "version": 2, "expected": "reconcile",
+    "name": "current-reconcile", "version": 3, "expected": "reconcile",
     "session": {"revision": 1, "runs": [{
       "command": "cmd", "config": "v1", "cancelled": false,
       "events": [{"Started": "input"}, {"Assistant": {"text": "", "calls": [{"id": "call", "name": "write", "args": {}}]}}],
@@ -43,13 +43,13 @@
     "session": {"revision": 1, "runs": []}
   },
   {
-    "name": "damaged-empty-history", "version": 2, "expected": "damaged",
+    "name": "damaged-empty-history", "version": 3, "expected": "damaged",
     "session": {"revision": 1, "runs": [{
       "command": "cmd", "config": "v1", "cancelled": false, "phase": "Ready", "events": []
     }]}
   },
   {
-    "name": "damaged-orphan-tool-result", "version": 2, "expected": "damaged",
+    "name": "damaged-orphan-tool-result", "version": 3, "expected": "damaged",
     "session": {"revision": 1, "runs": [{
       "command": "cmd", "config": "v1", "cancelled": false, "phase": "Ready",
       "events": [{"Started": "input"}, {"ToolResult": {"id": "unknown", "output": {"Ok": "bad"}}}]

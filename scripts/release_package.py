@@ -85,7 +85,7 @@ def package(rc, distribution, output, root=ROOT):
         guide = (f'# Omega {version} for Linux x86_64\n\n'
                  f'https://github.com/zhubby/Omega/releases/tag/v{version}\n\n'
                  'Verify both archives using the release signature and a trusted public key.\n'
-                 + instructions + 'Back up your database before upgrading. Runtime data is plaintext.\n')
+                 + instructions + 'Back up your session directory before upgrading. Runtime data is plaintext.\n')
         contents['BUILD-INFO.json'] = (json_bytes(info), None, False)
         contents['GUIDE.md'] = (guide.encode(), None, False)
         result = write_bundle(packages / binding['packages'][kind]['name'], kind, contents)

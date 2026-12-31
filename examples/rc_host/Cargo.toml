@@ -11,6 +11,6 @@ description = "Standalone Omega SDK release-candidate host"
 
 [dependencies]
 omega = { path = "../../crates/omega" }
-omega-sqlite = { path = "../../crates/omega-sqlite" }
+omega-jsonl = { path = "../../crates/omega-jsonl" }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "macros"] }

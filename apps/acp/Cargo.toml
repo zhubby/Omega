@@ -10,7 +10,7 @@ description.workspace = true
 omega-host = { path = "../../crates/omega-host" }
 omega-coding = { path = "../../crates/omega-coding" }
 omega = { path = "../../crates/omega" }
-omega-sqlite = { path = "../../crates/omega-sqlite" }
+omega-jsonl = { path = "../../crates/omega-jsonl" }
 omega-protocol = { path = "../../crates/omega-protocol" }
 tokio.workspace = true
 clap = { version = "4", features = ["derive"] }

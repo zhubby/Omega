@@ -4,8 +4,8 @@ mod turn;
 use clap::Args;
 use omega::*;
 use omega_host::HostOptions;
+use omega_jsonl::JsonlStore;
 use omega_protocol::{ACP_PROTOCOL_VERSION, AcpErrorCode, InitializeResponse};
-use omega_sqlite::SqliteStore;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -30,8 +30,9 @@ pub struct Options {
     model: String,
     #[command(flatten)]
     host: HostOptions,
-    #[arg(long, default_value = "omega.db")]
-    db: PathBuf,
+    /// Directory for JSONL session files. Overrides OMEGA_SESSION_DIR.
+    #[arg(long, global = true, value_name = "DIR")]
+    session_dir: Option<PathBuf>,
     #[arg(long, global = true)]
     workspace_root: Option<PathBuf>,
     #[arg(long, global = true, requires = "workspace_root")]
@@ -81,7 +82,7 @@ struct Conversation {
 struct Agent {
     initialized: bool,
     options: Options,
-    store: Arc<SqliteStore>,
+    store: Arc<JsonlStore>,
     sessions: HashMap<String, Conversation>,
     sender: mpsc::Sender<Input>,
 }
@@ -154,7 +155,7 @@ fn host_version(options: &Options, workspace: bool) -> Result<String, Failure> {
 
 fn runtime_builder(
     options: &Options,
-    store: Arc<SqliteStore>,
+    store: Arc<JsonlStore>,
     cwd: &Path,
 ) -> Result<Builder, Failure> {
     let model = options
@@ -198,7 +199,7 @@ fn runtime_builder(
 // Recovery must not execute trusted programs or contact remote endpoints.
 fn build_runtime(
     options: &Options,
-    store: Arc<SqliteStore>,
+    store: Arc<JsonlStore>,
     cwd: &Path,
 ) -> Result<Runtime, Failure> {
     runtime_builder(options, store, cwd)?
@@ -647,10 +648,14 @@ pub async fn run(mut options: Options) -> Result<(), Box<dyn std::error::Error>>
     if let Some(root) = &options.workspace_root {
         options.workspace_root = Some(root.canonicalize()?);
     }
+    let session_dir = options
+        .session_dir
+        .take()
+        .map_or_else(omega_jsonl::default_session_dir, Ok)?;
     let store = Arc::new(if options.command.is_some() {
-        SqliteStore::open_existing(&options.db)?
+        JsonlStore::open_existing(session_dir)?
     } else {
-        SqliteStore::open(&options.db)?
+        JsonlStore::open(session_dir)?
     });
     if let Some(path) = &options.trace_file {
         omega_protocol::init_trace_file(path)?;

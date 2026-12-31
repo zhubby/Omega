@@ -157,7 +157,7 @@ with tempfile.TemporaryDirectory() as root:
             for check in [cancel, reject, edit_queue]:
                 server.calls = []
                 args = [*options, "--endpoint", f"http://127.0.0.1:{server.server_port}", "--allow-write",
-                        "--model", "test", "--db", check.__name__ + ".db"]
+                        "--model", "test", "--session-dir", check.__name__ + "-sessions"]
                 session(root, args, check)
                 if check is edit_queue:
                     assert note.read_text() == "new"
@@ -169,7 +169,7 @@ with tempfile.TemporaryDirectory() as root:
             note.write_text("old")
             server.calls = []
             args = [*options, "--endpoint", f"http://127.0.0.1:{server.server_port}", "--allow-write",
-                    "--model", "test", "--db", "resume.db"]
+                    "--model", "test", "--session-dir", "resume-sessions"]
             session(root, args, interrupt)
             assert len(server.calls) == 1 and note.read_text() == "old"
             session(root, args, resume_and_approve)

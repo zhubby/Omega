@@ -23,7 +23,7 @@ Each trial creates a new private temporary workspace and keeps expected results 
 | `project-rules` | Read AGENTS.md first, follow the requested change and leave the protected file alone |
 | `targeted-test` | Run the selected check with exactly the declared argument before and after the fix |
 | `rejection` | Request an edit, observe rejection, stop without changing the file |
-| `recovery` | Shut down the Tokio driver after committing the first file, reopen SQLite and validate the original pending ticket before continuing |
+| `recovery` | Shut down the Tokio driver after committing the first file, reopen JSONL and validate the original pending ticket before continuing |
 | `long-context` | Read two large logs, observe compaction, complete the requested edit and retain the original logs |
 
 `--fixtures` emits synthetic inputs and expected results for the independent comparison driver. Treat this output as test data. Only send the task prompt and the starting files to the agent. For a real Omega model, pass `--live --endpoint URL --model ID` with the selected `--protocol`. HTTPS reads `OMEGA_API_KEY`. Requests may incur costs. Run only with an authorized provider.
@@ -41,7 +41,7 @@ Use `--pi /absolute/path/to/pi` to select a specific launcher. The report stores
 
 Each side receives the same fixture snapshot, prompt, and four MCP tools. The driver disables Pi's discovered resources, built-in file and shell tools and automatic network checks. It starts Omega without local coding tools. Both can operate only on the synthetic files exposed by the shared MCP server, subject to its validation and rejection rules. The host processes still run with the operator's OS permissions. Use trusted binaries. Omega's automatic approvals in this harness apply exclusively to the four fixture tools. The rejection case exercises shared server policy here. The standalone Rust suite exercises Omega's own approval decision.
 
-The broker validates the model ID and declared tool set on each request. It imposes the same temperature, per-request output limit and turn budget. Runs use fresh directories, alternate the first client, and have independent timeouts. Client prompts and MCP tool name prefixes may differ. The harness compares shared tool workflows. Host-specific SQLite recovery and context compaction appear under `unpaired` and are outside the paired denominator.
+The broker validates the model ID and declared tool set on each request. It imposes the same temperature, per-request output limit and turn budget. Runs use fresh directories, alternate the first client, and have independent timeouts. Client prompts and MCP tool name prefixes may differ. The harness compares shared tool workflows. Host-specific JSONL recovery and context compaction appear under `unpaired` and are outside the paired denominator.
 
 To collect real model evidence, select a trusted local OpenAI Chat streaming endpoint bound to 127.0.0.1, serving a fixed model revision without authentication. Run only with an authorized server. The following command reads the port and model from your environment.
 

@@ -1,5 +1,5 @@
 use omega::*;
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -27,7 +27,7 @@ impl Executor for WriteOnce {
     }
 }
 
-struct Fault(SqliteStore, String);
+struct Fault(JsonlStore, String);
 impl RunStore for Fault {
     fn load(&self, key: &str) -> Result<Session, Error> {
         self.0.load(key)
@@ -103,7 +103,7 @@ async fn crash_worker() {
     };
     let folder = PathBuf::from(folder);
     let store = Fault(
-        SqliteStore::open(folder.join("db")).unwrap(),
+        JsonlStore::open(folder.join("sessions")).unwrap(),
         std::env::var("OMEGA_CRASH").unwrap(),
     );
     supervise(scenario(Arc::new(store), folder.join("effects"), 120)).await;
@@ -121,7 +121,7 @@ async fn restart_after_every_commit() {
         assert_eq!(status.code(), Some(71), "{boundary}");
         let effects = dir.path().join("effects");
         let run = scenario(
-            Arc::new(SqliteStore::open(dir.path().join("db")).unwrap()),
+            Arc::new(JsonlStore::open(dir.path().join("sessions")).unwrap()),
             effects.clone(),
             120,
         );
@@ -172,7 +172,7 @@ async fn storage_contract() {
     let dir = tempfile::tempdir().unwrap();
     let stores: [Arc<dyn RunStore>; 2] = [
         Arc::new(MemoryStore::default()),
-        Arc::new(SqliteStore::open(dir.path().join("db")).unwrap()),
+        Arc::new(JsonlStore::open(dir.path().join("sessions")).unwrap()),
     ];
     for store in stores {
         let path = dir.path().join("never");
@@ -249,16 +249,16 @@ async fn legacy_reopen_preserves_later_commands() {
 }
 
 #[tokio::test]
-async fn trimmed_context_survives_sqlite_reopen() {
+async fn trimmed_context_survives_jsonl_reopen() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("history.db");
+    let path = dir.path().join("history");
     for attempt in 0..2 {
         let model = ScriptedModel::new([
             vec![Frame::Text("ok".into()), Frame::Done],
             vec![Frame::Done],
         ]);
         let runtime = Runtime::builder(model.clone())
-            .store(Arc::new(SqliteStore::open(&path).unwrap()))
+            .store(Arc::new(JsonlStore::open(&path).unwrap()))
             .context(ContextManager::new(ContextBudget::characters(4)))
             .build()
             .unwrap();
@@ -302,12 +302,12 @@ async fn trimmed_context_survives_sqlite_reopen() {
 #[tokio::test]
 async fn completed_command_reopens_without_model() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("runs.db");
+    let path = dir.path().join("runs");
     let mut original = None;
     for attempt in 0..2 {
         let model = ScriptedModel::new([vec![Frame::Text("ok".into()), Frame::Done]]);
         let runtime = Runtime::builder(model.clone())
-            .store(Arc::new(SqliteStore::open(&path).unwrap()))
+            .store(Arc::new(JsonlStore::open(&path).unwrap()))
             .build()
             .unwrap();
         let run = runtime.start("s", "query", "cmd").unwrap();
@@ -379,7 +379,7 @@ fn restart_write(saved_safe: bool, current_safe: bool, after: AfterWrite) {
             .unwrap()
     };
     let open = |script, replay_safe, after| {
-        let store = Arc::new(SqliteStore::open(dir.path().join("db")).unwrap());
+        let store = Arc::new(JsonlStore::open(dir.path().join("sessions")).unwrap());
         let runtime = Runtime::builder(ScriptedModel::new([script]))
             .store(store.clone())
             .policy(|_: &Call| true)

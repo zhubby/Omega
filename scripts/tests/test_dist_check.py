@@ -186,7 +186,7 @@ class BundleTests(FixtureCase):
 
     def test_roundtrip_uses_only_snapshot_and_excludes_host_logs_and_sdk_binary(self):
         (self.root / 'work').mkdir()
-        (self.root / 'work/private.db').write_text('private')
+        (self.root / 'work/private.jsonl').write_text('private')
         packages = self.packages()
         self.assertEqual(set(packages), {'source', 'binaries'})
         for kind, package in packages.items():
@@ -197,6 +197,7 @@ class BundleTests(FixtureCase):
             self.assertFalse(json.loads(build_info)['publication_ready'])
             self.assertTrue((destination / 'BUNDLE-MANIFEST.json').is_file())
             self.assertFalse((destination / 'report.json').exists())
+            self.assertFalse(list(destination.rglob('private.jsonl')))
             self.assertFalse((destination / 'bin/omega-rc-host').exists())
         self.assertEqual((self.directory / 'source/source/README.md').read_text(),
                          'original SDK documentation\n')

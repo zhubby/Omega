@@ -1,6 +1,6 @@
 use omega::*;
 use omega_rig::{RigModel, RigProtocol};
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use serde_json::{Value, json};
 use std::{
     io::Write,
@@ -135,7 +135,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         model: RigModel::from_protocol(selected, endpoint, model, &key),
         requests: requests.clone(),
     })
-    .store(Arc::new(SqliteStore::open(directory.join("runs.db"))?))
+    .store(Arc::new(JsonlStore::open(directory.join("sessions"))?))
     .version(configuration.to_string())
     .limits(4, 2)
     .tool(

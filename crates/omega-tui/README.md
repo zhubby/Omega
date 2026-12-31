@@ -7,10 +7,10 @@ cargo build --offline --locked -p omega-cli --bin omega
 target/debug/omega tui --demo --tui-mode full --workspace-root .
 printf 'hello\n/history\n/quit\n' | target/debug/omega tui --demo --tui-mode line
 target/debug/omega tui --models-file "$HOME/.config/omega/models.json" \
-  --profile local --workspace-root . --db "$HOME/.local/share/omega.db"
+  --profile local --workspace-root . --session-dir "$HOME/.local/share/omega.db"
 ```
 
-The last example expects an operator-owned model catalog containing the profile `local` and an existing database directory. The default database is `omega.db` and the default session is `terminal`. Choose a private database outside shared repositories. Prompts, file references, images and tool results can all be persisted there in plaintext.
+The last example expects an operator-owned model catalog containing the profile `local` and an existing session directory directory. The default session directory is `omega.db` and the default session is `terminal`. Choose a private session directory outside shared repositories. Prompts, file references, images and tool results can all be persisted there in plaintext.
 
 `--demo` echoes the prompt locally and ignores image contents. Use the regular host for actual inference. Explicit MCP, extension and summary-model settings can start processes or contact services. Apply only trusted configurations. Workspace tools are read-only by default. Adding `--allow-write` enables write requests subject to approval. `--trust-reads` skips approval for independent local reads.
 
@@ -38,7 +38,7 @@ Type `explain @src/main.rs` to include an explicit UTF-8 workspace file with an 
 
 ## Sessions and models
 
-- `/history` lists command IDs. `/resume [id]` replays a recorded result or continues an interrupted command. Reopen with the original database, session, model and tool settings.
+- `/history` lists command IDs. `/resume [id]` replays a recorded result or continues an interrupted command. Reopen with the original session directory, session, model and tool settings.
 - `/tree [query]` shows session names, parents and summaries. The optional filter applies to names and summaries. `/switch NAME` changes to an existing session.
 - `/fork NAME [id]` branches through the specified completed command. `/clone NAME [summary]` copies through the latest completed command. Both select the new session and leave workspace files in place.
 - `/model` lists catalog profiles. `/model ALIAS` selects a profile for subsequent prompts. Finish pending work and send or clear a staged image before switching models, switching sessions or branching.

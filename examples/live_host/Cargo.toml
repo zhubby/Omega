@@ -12,7 +12,7 @@ description = "Standalone Omega SDK live host"
 [dependencies]
 omega = { path = "../../crates/omega" }
 omega-rig = { path = "../../crates/omega-rig" }
-omega-sqlite = { path = "../../crates/omega-sqlite" }
+omega-jsonl = { path = "../../crates/omega-jsonl" }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "macros", "time"] }
 

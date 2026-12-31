@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run from a checkout containing v1.0.0 and the revision being evaluated.
-# Only local Cargo dependencies and isolated SQLite databases are used.
+# Keep the old SDK in memory and pass its public Session snapshot to the new store.
 set -euo pipefail
 probe_dir=$(cd "$(dirname "$0")" && pwd)
 root=$(git -C "$probe_dir" rev-parse --show-toplevel)
@@ -11,7 +11,7 @@ trap 'rm -rf -- "$work"' EXIT
 # with a global target-dir setting.
 run_reopen() {
     local output
-    output=$(timeout 10s "$CARGO_TARGET_DIR/debug/reopen" "$1")
+    output=$(timeout 10s "$CARGO_TARGET_DIR/debug/reopen" "$@")
     echo "$output"
     test "$output" = 'phase=waiting_approval'
 }
@@ -31,21 +31,32 @@ name="omega-consumer-$which"
 version="0.1.0"
 edition="2024"
 [workspace]
+[features]
+legacy=[]
 [dependencies]
 omega={path="$source_root/crates/omega"}
-omega-sqlite={path="$source_root/crates/omega-sqlite"}
 serde_json="1"
 tokio={version="1",features=["rt","macros","time","sync"]}
 EOF
+    if [ "$which" = current ]; then
+        echo "omega-jsonl={path=\"$source_root/crates/omega-jsonl\"}" >>"$caller/Cargo.toml"
+    fi
     echo "$which — old ToolSpec literal"
     cargo build -q --offline --manifest-path "$caller/Cargo.toml" --bin literal
-    cargo build -q --offline --manifest-path "$caller/Cargo.toml" --bin reopen
-    echo "$which — new database and same-version reopen"
-    run_reopen "$work/$which.db"
-    run_reopen "$work/$which.db"
+    if [ "$which" = old ]; then
+        cargo build -q --offline --manifest-path "$caller/Cargo.toml" --bin reopen --features legacy
+        echo 'v1.0.0 — export a pending approval with the public Session API'
+        run_reopen "$work/approval.json"
+    else
+        cargo build -q --offline --manifest-path "$caller/Cargo.toml" --bin reopen
+        echo 'current — new JSONL session and same-version reopen'
+        run_reopen "$work/sessions"
+        run_reopen "$work/sessions"
+        echo 'current — persist and reopen the v1.0.0 approval'
+        run_reopen "$work/imported" "$work/approval.json"
+        run_reopen "$work/imported"
+    fi
 done
-echo 'current — open v1.0.0 pending approval'
-run_reopen "$work/old.db"
 echo 'current — second approval expires while queued'
 cp "$probe_dir/expiry.rs" "$caller/src/bin/"
 cargo build -q --offline --manifest-path "$caller/Cargo.toml" --bin expiry

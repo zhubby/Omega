@@ -21,11 +21,11 @@ Use `omega --help` to list commands and `omega tui --help`, `omega acp --help` o
 A completed command can be replayed without a model, skills directory, or MCP server.
 
 ```sh
-./target/debug/omega sessions list --db target/demo.db
-./target/debug/omega sessions inspect --db target/demo.db --session local
-./target/debug/omega sessions replay --db target/demo.db --id order1
+./target/debug/omega sessions list --session-dir target/demo.db
+./target/debug/omega sessions inspect --session-dir target/demo.db --session local
+./target/debug/omega sessions replay --session-dir target/demo.db --id order1
 umask 077
-./target/debug/omega sessions export --db target/demo.db > target/session.json
+./target/debug/omega sessions export --session-dir target/demo.db > target/session.json
 ```
 
 `list` prints session IDs. `inspect` prints command states and event counts. `replay` prints committed events as JSON Lines and preserves terminal exit codes. `export` includes prompts, results, configuration, and pending tickets, so keep it private.
@@ -37,13 +37,13 @@ To page through a long session, add `--offset 50 --limit 25` to `sessions inspec
 For [structured diagnostics](storage.md#observability), pass a fresh log path on each invocation. The file contains JSON Lines and is separate from the command output.
 
 ```sh
-./target/debug/omega --db target/demo.db --trace-file target/query.jsonl --id query-1 "Hello"
+./target/debug/omega --session-dir target/demo.db --trace-file target/query.jsonl --id query-1 "Hello"
 ```
 
 Use `sessions resume` when a command needs a model, MCP server, skills, approval, or reconciliation.
 
 ```sh
-./target/debug/omega sessions resume --db target/demo.db --id order1 \
+./target/debug/omega sessions resume --session-dir target/demo.db --id order1 \
   --demo --mcp python3 --arg "$PWD/crates/omega-mcp/tests/fixture.py" \
   --arg ok --approve KEY
 ```

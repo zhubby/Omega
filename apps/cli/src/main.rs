@@ -1,9 +1,9 @@
 use clap::{Args, CommandFactory, Parser, Subcommand, error::ErrorKind};
 use omega::*;
 use omega_host::HostOptions;
+use omega_jsonl::JsonlStore;
 use omega_mcp::Mcp;
 use omega_protocol::CliExitCode;
-use omega_sqlite::SqliteStore;
 use std::{num::NonZeroUsize, path::PathBuf, process::ExitCode, sync::Arc, time::Duration};
 
 type CliResult<T> = Result<T, Box<dyn std::error::Error>>;
@@ -38,8 +38,9 @@ struct Options {
         hide_default_value = true
     )]
     session: String,
-    #[arg(long, global = true, default_value = "omega.db")]
-    db: PathBuf,
+    /// Directory for JSONL session files. Overrides OMEGA_SESSION_DIR.
+    #[arg(long, global = true, value_name = "DIR")]
+    session_dir: Option<PathBuf>,
     #[arg(long, global = true)]
     json: bool,
     #[command(flatten)]
@@ -215,7 +216,7 @@ fn saved_command<'a>(session: &'a Session, id: Option<&str>) -> CliResult<&'a Re
 }
 
 async fn sessions(
-    store: Arc<SqliteStore>,
+    store: Arc<JsonlStore>,
     session: &str,
     command: Sessions,
     id: Option<&str>,
@@ -427,14 +428,17 @@ async fn run_cli(mut options: Options) -> CliResult<ExitCode> {
             if options.prompt.is_some() || options.list_skills {
                 return Err("session commands do not accept a prompt or --list-skills".into());
             }
+            let session_dir = options
+                .session_dir
+                .map_or_else(omega_jsonl::default_session_dir, Ok)?;
             let store = Arc::new(
                 if matches!(
                     action,
                     Sessions::Resume | Sessions::Fork { .. } | Sessions::Clone { .. }
                 ) {
-                    SqliteStore::open_existing(&options.db)?
+                    JsonlStore::open_existing(session_dir)?
                 } else {
-                    SqliteStore::open_read_only(&options.db)?
+                    JsonlStore::open_read_only(session_dir)?
                 },
             );
             if let Some(path) = &options.trace_file {
@@ -487,7 +491,11 @@ async fn run_cli(mut options: Options) -> CliResult<ExitCode> {
     }
     let prompt = options.prompt.ok_or("missing prompt")?;
     let id = options.id.ok_or("missing command id")?;
-    let store = Arc::new(SqliteStore::open(&options.db)?);
+    let store = Arc::new(JsonlStore::open(
+        options
+            .session_dir
+            .map_or_else(omega_jsonl::default_session_dir, Ok)?,
+    )?);
     if let Some(path) = &options.trace_file {
         omega_protocol::init_trace_file(path)?;
     }
@@ -498,7 +506,7 @@ async fn run_cli(mut options: Options) -> CliResult<ExitCode> {
 }
 
 async fn execute(
-    store: Arc<SqliteStore>,
+    store: Arc<JsonlStore>,
     session: &str,
     prompt: &str,
     id: &str,

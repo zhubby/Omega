@@ -13,4 +13,4 @@ Omega records the execution ticket before invoking a tool. A restart therefore k
 
 Never treat matching output text as proof of authorship or durable synchronization. For file tools, compare the before and after state, the prepared operation, and independent records of the write.
 
-The [coding recovery tests](https://github.com/zhubby/Omega/blob/main/crates/omega-sqlite/tests/coding_recovery.rs) cover approval, crash recovery, and reconciliation without duplicate tool calls.
+The [coding recovery tests](https://github.com/zhubby/Omega/blob/main/crates/omega-jsonl/tests/coding_recovery.rs) cover approval, crash recovery, and reconciliation without duplicate tool calls.

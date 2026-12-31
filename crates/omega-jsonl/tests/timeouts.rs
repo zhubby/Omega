@@ -1,6 +1,6 @@
 use futures::{StreamExt, stream};
 use omega::*;
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use serde_json::{Value, json};
 use std::{
     sync::{Arc, Mutex},
@@ -115,7 +115,7 @@ async fn safe_timeout_is_a_tool_error_and_does_not_cancel_the_run() {
 #[test]
 fn timed_out_write_retains_its_ticket_and_never_runs_again_after_restart() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("db");
+    let path = dir.path().join("sessions");
     let tool = StalledTool::default();
     let host = || {
         tokio::runtime::Builder::new_current_thread()
@@ -125,7 +125,7 @@ fn timed_out_write_retains_its_ticket_and_never_runs_again_after_restart() {
     };
     let builder = |model| {
         Runtime::builder(model)
-            .store(Arc::new(SqliteStore::open(&path).unwrap()))
+            .store(Arc::new(JsonlStore::open(&path).unwrap()))
             .tool(ToolSpec::new("tool", json!({})), tool.clone())
             .policy(|_: &Call| true)
             .approval("owner", 120)

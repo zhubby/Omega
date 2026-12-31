@@ -1,5 +1,6 @@
+mod support;
 use omega::*;
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use std::sync::Arc;
 fn answer(s: &str) -> Vec<Frame> {
     vec![Frame::Text(s.into()), Frame::Done]
@@ -7,14 +8,14 @@ fn answer(s: &str) -> Vec<Frame> {
 #[test]
 fn pending_input_wait_and_branch_survive_process_boundaries() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("runs.db");
+    let path = dir.path().join("runs");
     for stage in 0..3 {
         tokio::runtime::Builder::new_current_thread()
             .enable_time()
             .build()
             .unwrap()
             .block_on(async {
-                let store = Arc::new(SqliteStore::open(&path).unwrap());
+                let store = Arc::new(JsonlStore::open(&path).unwrap());
                 let model = ScriptedModel::new([answer("first"), answer("second")]);
                 let rt = Runtime::builder(model.clone())
                     .store(store.clone())
@@ -67,9 +68,9 @@ fn pending_input_wait_and_branch_survive_process_boundaries() {
 #[tokio::test]
 async fn suffix_commits_keep_all_archives_and_first_open_checks_corruption() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("window.db");
+    let path = dir.path().join("window");
     {
-        let store = Arc::new(SqliteStore::open(&path).unwrap());
+        let store = Arc::new(JsonlStore::open(&path).unwrap());
         let model = ScriptedModel::new((0..24).map(|_| answer("answer")));
         let rt = Runtime::builder(model.clone())
             .history_window(2)
@@ -94,13 +95,17 @@ async fn suffix_commits_keep_all_archives_and_first_open_checks_corruption() {
         ));
         assert_eq!(store.verify(), Ok(1));
     }
-    rusqlite::Connection::open(&path)
-        .unwrap()
-        .execute("DELETE FROM session_runs WHERE ordinal=0", [])
-        .unwrap();
+    // Lose an early checkpoint outside the visible history window.
+    support::edit(&path, |entries| {
+        let index = entries
+            .iter()
+            .position(|e| e["customType"] == "omega.run")
+            .unwrap();
+        entries.remove(index);
+    });
     let rt = Runtime::builder(ScriptedModel::new([]))
         .history_window(2)
-        .store(Arc::new(SqliteStore::open(&path).unwrap()))
+        .store(Arc::new(JsonlStore::open(&path).unwrap()))
         .build()
         .unwrap();
     assert!(matches!(rt.start("s", "new", "new"), Err(Error::Storage)));
@@ -134,7 +139,7 @@ impl Executor for BatchReader {
 #[test]
 fn interrupted_parallel_batch_reuses_original_keys_and_commits_only_once() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("pending.db");
+    let path = dir.path().join("pending");
     let keys = Arc::new(std::sync::Mutex::new(Vec::new()));
     for first in [true, false] {
         tokio::runtime::Builder::new_current_thread()
@@ -142,7 +147,7 @@ fn interrupted_parallel_batch_reuses_original_keys_and_commits_only_once() {
             .build()
             .unwrap()
             .block_on(async {
-                let store = Arc::new(SqliteStore::open(&path).unwrap());
+                let store = Arc::new(JsonlStore::open(&path).unwrap());
                 let calls = ["a", "b"].map(|id| {
                     Frame::Call(Call {
                         id: id.into(),
@@ -201,9 +206,9 @@ fn interrupted_parallel_batch_reuses_original_keys_and_commits_only_once() {
 #[tokio::test]
 async fn named_siblings_are_atomic_and_independent() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("branches.db");
+    let path = dir.path().join("branches");
     {
-        let store = Arc::new(SqliteStore::open(&path).unwrap());
+        let store = Arc::new(JsonlStore::open(&path).unwrap());
         let model = ScriptedModel::new([
             answer("root"),
             answer("one"),
@@ -237,7 +242,7 @@ async fn named_siblings_are_atomic_and_independent() {
             run.wait().await.unwrap();
         }
     }
-    let db = SqliteStore::open_read_only(&path).unwrap();
+    let db = JsonlStore::open_read_only(&path).unwrap();
     assert_eq!(db.branches("").unwrap().len(), 3);
     let branch = db.branches("测试").unwrap().pop().unwrap();
     assert_eq!(branch.parent.as_deref(), Some("parent"));
@@ -269,10 +274,10 @@ impl Executor for JournalTool {
 #[tokio::test]
 async fn compaction_persists_auditable_facts_through_three_restarts() {
     let dir = tempfile::tempdir().unwrap();
-    let db = dir.path().join("facts.db");
+    let db = dir.path().join("facts");
     let spec = |name: &str| ToolSpec::new(name, serde_json::json!({"type":"object"}));
     for step in 0..=3 {
-        let store = Arc::new(SqliteStore::open(&db).unwrap());
+        let store = Arc::new(JsonlStore::open(&db).unwrap());
         let model = ScriptedModel::new(if step == 0 {
             vec![
                 vec![

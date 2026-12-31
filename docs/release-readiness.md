@@ -22,16 +22,16 @@ M21 增加[源码与二进制分发演练](distribution-acceptance.md)，验证�
 
 ## v1.0.0 完整性校验与只读存储
 
-v0.2.2 增加只读 SQLite 连接和完整会话校验。`sessions verify` 不启动模型、不创建缺失数据库，并输出脱敏的会话摘要。只读连接支持多个检查进程并行读取，损坏的归档、缺失历史和无效事件顺序都会被拒绝。恢复状态提供稳定的机器可读名称。
+v0.2.2 增加只读 JSONL 连接和完整会话校验。`sessions verify` 不启动模型、不创建缺失会话目录，并输出脱敏的会话摘要。只读连接支持多个检查进程并行读取，损坏的归档、缺失历史和无效事件顺序都会被拒绝。恢复状态提供稳定的机器可读名称。
 
 ## v0.2.1 可观测性、分页与故障注入
 
-CLI 和 ACP 通过 `--trace-file` 启用结构化日志。默认门禁验证日志脱敏、并发任务隔离、审批恢复、模型超时和分页边界。SQLite 故障注入覆盖归档损坏、归档缺口、跨进程并发打开、工具派发前与写入后的提交失败，以及取消与超时竞争。
+CLI 和 ACP 通过 `--trace-file` 启用结构化日志。默认门禁验证日志脱敏、并发任务隔离、审批恢复、模型超时和分页边界。JSONL 故障注入覆盖归档损坏、归档缺口、跨进程并发打开、工具派发前与写入后的提交失败，以及取消与超时竞争。
 
-以下命令单独运行 10,000 条命令的长会话压力测试。测试会重开数据库、按每页 127 条核对全部命令、校验末尾事件，并验证首条命令回放没有触发模型调用。
+以下命令单独运行 10,000 条命令的长会话压力测试。测试会重开会话目录、按每页 127 条核对全部命令、校验末尾事件，并验证首条命令回放没有触发模型调用。
 
 ```sh
-cargo test --release --offline --locked -p omega-sqlite --test fault_injection \
+cargo test --release --offline --locked -p omega-jsonl --test fault_injection \
   ten_thousand_commands_survive_reopen_and_replay -- --ignored --nocapture
 ```
 
@@ -40,11 +40,11 @@ cargo test --release --offline --locked -p omega-sqlite --test fault_injection \
 ## v0.2.0 长会话与恢复验证
 
 ```sh
-cargo run --locked --offline --release -p omega-sqlite --example long_session
-cargo test --locked --offline -p omega-sqlite --test hardening --test timeouts
+cargo run --locked --offline --release -p omega-jsonl --example long_session
+cargo test --locked --offline -p omega-jsonl --test hardening --test timeouts
 ```
 
-长会话基准在同一运行时连续执行 1,000 条命令，按 50 条一组报告耗时分位数和 Linux 常驻内存，随后重开数据库并回放首条命令。并发测试让 16 个会话各执行 16 条命令，并逐条检查重复提交和上下文隔离。存储测试覆盖 v1/v2 升级、归档不可重写、事务回滚、历史缺失及重复命令。超时测试检查模型半截输出和工具执行后的未知结果。
+长会话基准在同一运行时连续执行 1,000 条命令，按 50 条一组报告耗时分位数和 Linux 常驻内存，随后重开会话目录并回放首条命令。并发测试让 16 个会话各执行 16 条命令，并逐条检查重复提交和上下文隔离。存储测试覆盖 v1/v2 升级、归档不可重写、事务回滚、历史缺失及重复命令。超时测试检查模型半截输出和工具执行后的未知结果。
 
 ## 一条命令验收
 
@@ -66,7 +66,7 @@ cargo test --offline --locked --workspace
 
 脚本设置 `CARGO_NET_OFFLINE=true`，任一步失败立即停止并返回该命令退出码，不打印成功结论。正常门禁包含测试构建与 doctest，不执行 `--ignored`、发布、版本提升或真实模型请求。门禁自身以假 Cargo 子进程测试顺序、工作目录、离线参数、前置条件及失败传播，不递归执行真实 Cargo。
 
-这里的“离线”指不依赖外部服务或下载；HTTP 模型夹具仍监听临时 loopback 端口，MCP 夹具使用本地 Python 子进程。不可在禁止所有套接字的环境中直接等同运行。测试数据、SQLite 和工具调用日志均放入临时目录，不读取用户 API key 或默认数据库。
+这里的“离线”指不依赖外部服务或下载；HTTP 模型夹具仍监听临时 loopback 端口，MCP 夹具使用本地 Python 子进程。不可在禁止所有套接字的环境中直接等同运行。测试数据、JSONL 和工具调用日志均放入临时目录，不读取用户 API key 或默认会话目录。
 
 ## 自动化稳定性矩阵
 
@@ -74,17 +74,17 @@ cargo test --offline --locked --workspace
 | --- | --- | --- |
 | SDK 状态 | `RunStatus::as_str/from_str`、`Phase::as_str` 名称及错误文本 | `crates/omega-runtime/tests/public_contract.rs` |
 | SDK 报告 | ContextReport（检索、Skills）、SubtaskReport 完整序列化字段 | 同目录 `fixtures/reports.json`；实际报告语义另由 context/skills/subtasks 测试验证 |
-| SQLite 版本 | v1/v2 兼容读取、v3 分条归档和回滚、未知版本拒绝 | `crates/omega-sqlite/tests/release_compatibility.rs`、`hardening.rs` |
-| SQLite 恢复 | completed、resume、waiting、executing/reconcile 分类；损坏历史拒绝，逻辑行不变 | 同目录 `fixtures/release-snapshots.json` |
+| JSONL 版本 | v1/v2 兼容读取、v3 分条归档和回滚、未知版本拒绝 | `crates/omega-jsonl/tests/release_compatibility.rs`、`hardening.rs` |
+| JSONL 恢复 | completed、resume、waiting、executing/reconcile 分类；损坏历史拒绝，逻辑行不变 | 同目录 `fixtures/release-snapshots.json` |
 | 崩溃与副作用 | 提交边界重启、已完成不重调模型、写入未确认必须核对 | `recovery.rs`、`coding_recovery.rs`、`subtasks.rs` |
 | ACP 初始化/错误 | 完整初始化字段、全部共享码表；真实进程的版本拒绝、解析错误及未知方法 | `apps/cli/tests/protocol_contract.rs`、`client.py` |
 | ACP 只读与恢复 | 状态、游标分页、子任务报告、客户端重连、写入核对 | `apps/cli/tests/stdio.rs` 驱动 `client.py` |
-| CLI JSON | 技能列表单个数组（含空列表）、不泄漏正文、不创建数据库 | `apps/cli/tests/json_contract.rs` |
+| CLI JSON | 技能列表单个数组（含空列表）、不泄漏正文、不创建会话目录 | `apps/cli/tests/json_contract.rs` |
 | CLI 审批 | 退出码 20、审批重启、Skill 变化拒绝、已完成回放不重复工具调用 | `apps/cli/tests/host.rs` |
 | CLI 外部核对 | 退出码 21、无决策重启仍暂停、核对后继续、调用次数保持一次 | `apps/cli/tests/reconciliation_contract.rs` |
 | 发布门禁 | 任意工作目录、锁定离线检查、失败即停止 | `crates/omega/tests/release_gate.rs` |
 
-快照 JSON 是按已知格式人工构造的固定兼容输入，不是历史已发布版本的真实数据库导出；版本 1/2/3 是 SQLite 行中的格式版本，不是产品版本。测试验证数据库的 revision/body/version 不变，不声称数据库文件字节完全不变。样本应受评审，禁止为使测试通过而无说明地整体重录。
+快照 JSON 是按已知格式人工构造的固定兼容输入，不是历史已发布版本的真实会话目录导出；版本 1/2/3 是 JSONL 行中的格式版本，不是产品版本。测试验证会话目录的 revision/body/version 不变，不声称会话目录文件字节完全不变。样本应受评审，禁止为使测试通过而无说明地整体重录。
 
 ## 1.0 兼容承诺边界
 
@@ -94,9 +94,9 @@ cargo test --offline --locked --workspace
 - CLI 运行事件保持 JSON Lines；`--json --list-skills` 为一个 JSON 数组。审批票据与核对票据写 stderr，不混入 stdout；它们的 `key` 用于后续决定。
 - 实际 CLI 退出码：成功 `0`，普通失败 `1`，Clap 参数错误 `2`，待审批 `20`，待外部核对 `21`。共享枚举里的 `10/11/30/40` 目前不是完整 CLI 错误映射，不能据此编写调用方分支。
 - 一般错误的 stderr 仍可能是人类可读文本；`--json` 不意味着所有失败都输出统一 JSON 错误 envelope。
-- SQLite 支持快照版本 1 到 3。每个会话首次成功写入时升级，旧程序无法读取 v3。升级前先备份数据库。未知版本会被拒绝。恢复要求原配置、Skill 指纹和工作区身份匹配。
+- JSONL 支持快照版本 1 到 3。每个会话首次成功写入时升级，旧程序无法读取 v3。升级前先备份会话目录。未知版本会被拒绝。恢复要求原配置、Skill 指纹和工作区身份匹配。
 - 非幂等外部副作用不能保证 exactly-once：结果不明时保留 reconciliation，由操作者核对。已完成回放不得再次调用模型/工具。
-- 仍为单宿主 SQLite；不承诺分布式接管、多实例并发写、跨会话记忆或后台执行服务。
+- 仍为单宿主 JSONL；不承诺分布式接管、多实例并发写、跨会话记忆或后台执行服务。
 
 ## 在线与跨平台验证
 

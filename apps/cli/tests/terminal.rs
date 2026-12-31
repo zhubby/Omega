@@ -1,14 +1,51 @@
 mod support;
 
 use std::{
+    fs,
     io::Write,
     process::{Command, Stdio},
 };
+
+#[test]
+fn default_sessions_are_scoped_to_the_working_directory_and_shared_with_the_cli() {
+    let home = tempfile::tempdir().unwrap();
+    for project in ["one", "two"] {
+        let cwd = home.path().join(project);
+        fs::create_dir(&cwd).unwrap();
+        let command = || {
+            let mut cmd = Command::new(support::binary());
+            cmd.current_dir(&cwd)
+                .env("HOME", home.path())
+                .env_remove("OMEGA_SESSION_DIR");
+            cmd
+        };
+        let mut child = command()
+            .args(["--demo", "--session", project])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"hello\n/quit\n")
+            .unwrap();
+        assert!(child.wait_with_output().unwrap().status.success());
+        let list = command().args(["sessions", "list"]).output().unwrap();
+        assert!(list.status.success(), "{list:?}");
+        let sessions: Vec<String> = serde_json::from_slice(&list.stdout).unwrap();
+        assert_eq!(sessions, [project]);
+        assert_eq!(fs::read_dir(&cwd).unwrap().count(), 0);
+    }
+}
+
 #[test]
 fn conversation_history_branch_and_resume() {
     let dir = tempfile::tempdir().unwrap();
     let mut child = Command::new(support::binary())
         .current_dir(dir.path())
+        .env("OMEGA_SESSION_DIR", "sessions")
         .arg("--demo")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -38,6 +75,7 @@ fn files_models_images_and_branch_navigation() {
     std::fs::write(dir.path().join("models.json"),r#"{"local":{"protocol":"chat","model":"sample","vision":true,"endpoint":"http://127.0.0.1:1","max_tokens":100,"context_window":20000}}"#).unwrap();
     let mut child = Command::new(support::binary())
         .current_dir(dir.path())
+        .env("OMEGA_SESSION_DIR", "sessions")
         .args([
             "tui",
             "--demo",

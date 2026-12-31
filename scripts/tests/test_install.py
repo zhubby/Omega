@@ -5,6 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from install import TOOLS, install, select
+from upgrade_check import backup_sessions
 
 
 class Installation(unittest.TestCase):
@@ -34,6 +35,30 @@ class Installation(unittest.TestCase):
         self.assertEqual((self.prefix / 'bin/omega').read_text(), '1.8.0')
         with self.assertRaises(ValueError):
             select(self.prefix, '../outside')
+
+    def test_backup_restores_jsonl_sessions_without_transient_files(self):
+        sessions = self.prefix / 'sessions'
+        sessions.mkdir()
+        (sessions / 'writer.lock').touch()
+        with self.assertRaises(ValueError):
+            backup_sessions(sessions, self.prefix / 'empty')
+        for name in ('first.jsonl', 'second.jsonl'):
+            (sessions / name).write_text('{"type":"session"}\n')
+        backup = self.prefix / 'backup'
+        manifest = backup_sessions(sessions, backup)
+        self.assertEqual(set(manifest), {'first.jsonl', 'second.jsonl'})
+        self.assertFalse((backup / 'writer.lock').exists())
+        (sessions / 'first.jsonl').write_text('changed')
+        restored = self.prefix / 'restored'
+        self.assertEqual(backup_sessions(backup, restored), manifest)
+        self.assertEqual((restored / 'first.jsonl').read_text(), '{"type":"session"}\n')
+
+    def test_backup_refuses_symlinks(self):
+        sessions = self.prefix / 'sessions'
+        sessions.mkdir()
+        (sessions / 'other.jsonl').symlink_to(self.prefix / 'unrelated')
+        with self.assertRaises(ValueError):
+            backup_sessions(sessions, self.prefix / 'backup')
 
     def test_never_replace_unrelated_directory(self):
         (self.prefix / 'bin').mkdir()

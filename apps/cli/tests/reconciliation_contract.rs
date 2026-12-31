@@ -27,8 +27,8 @@ fn verify_unresolved(mode: &str) {
             .current_dir(directory.path())
             .args([
                 "--json",
-                "--db",
-                "runs.db",
+                "--session-dir",
+                "runs-sessions",
                 "--id",
                 "order-1",
                 "--demo",
@@ -71,7 +71,14 @@ fn verify_unresolved(mode: &str) {
     let page = Command::new(support::binary())
         .current_dir(directory.path())
         .args([
-            "--db", "runs.db", "sessions", "replay", "--offset", "1", "--limit", "1",
+            "--session-dir",
+            "runs-sessions",
+            "sessions",
+            "replay",
+            "--offset",
+            "1",
+            "--limit",
+            "1",
         ])
         .output()
         .unwrap();

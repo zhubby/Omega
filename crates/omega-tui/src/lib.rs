@@ -7,7 +7,7 @@ use input::Input;
 use omega::*;
 use omega_extensions::ExtensionUi;
 use omega_host::HostOptions;
-use omega_sqlite::SqliteStore;
+use omega_jsonl::JsonlStore;
 use screen::Screen;
 use std::{
     io::{self, IsTerminal, Write},
@@ -26,8 +26,9 @@ enum Mode {
 #[derive(Parser)]
 #[command(name = "omega", version)]
 pub struct Options {
-    #[arg(long, default_value = "omega.db")]
-    db: PathBuf,
+    /// Directory for JSONL session files. Overrides OMEGA_SESSION_DIR.
+    #[arg(long, global = true, value_name = "DIR")]
+    session_dir: Option<PathBuf>,
     #[arg(long, default_value = "terminal")]
     session: String,
     #[arg(long, default_value = "http://127.0.0.1:18991")]
@@ -101,7 +102,7 @@ fn split(line: &str) -> (&str, &str) {
 
 struct Terminal {
     opts: Options,
-    store: Arc<SqliteStore>,
+    store: Arc<JsonlStore>,
     runtime: Runtime,
     ui: Screen,
     extensions: ExtensionUi,
@@ -109,7 +110,7 @@ struct Terminal {
     interactive: bool,
     image: Option<InputBlock>,
 }
-async fn build(opts: &Options, host: &HostOptions, store: &Arc<SqliteStore>) -> Result<Runtime> {
+async fn build(opts: &Options, host: &HostOptions, store: &Arc<JsonlStore>) -> Result<Runtime> {
     let model = if opts.demo {
         Runtime::builder(Echo)
     } else {
@@ -583,7 +584,11 @@ impl Terminal {
 }
 
 pub async fn run(opts: Options) -> Result<()> {
-    let store = Arc::new(SqliteStore::open(&opts.db)?);
+    let session_dir = opts
+        .session_dir
+        .clone()
+        .map_or_else(omega_jsonl::default_session_dir, Ok)?;
+    let store = Arc::new(JsonlStore::open(session_dir)?);
     let extensions = opts
         .host
         .extensions

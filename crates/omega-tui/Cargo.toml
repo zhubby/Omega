@@ -9,7 +9,7 @@ description.workspace = true
 [dependencies]
 omega = { path = "../omega" }
 omega-host = { path = "../omega-host" }
-omega-sqlite = { path = "../omega-sqlite" }
+omega-jsonl = { path = "../omega-jsonl" }
 clap = { version = "4", features = ["derive"] }
 uuid = { version = "1", features = ["v4"] }
 serde_json.workspace = true
