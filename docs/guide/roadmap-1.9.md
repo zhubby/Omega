@@ -32,8 +32,12 @@ omega evals --trials 3
 
 ## 一次编程会话
 
+直接在项目目录运行 `omega` 即可。交互终端和 `omega --id` 单次命令默认使用当前目录，也可用 `--workspace-root DIR` 指定其他目录。模型可以直接列出、搜索和读取工作区文件。每次创建或修改文件都需要审批。交互终端中用 `/allow` 批准本次操作，或用 `/reject` 拒绝。
+
+使用 `--read-only` 可关闭内置写入工具，`--confirm-reads` 可让读取也逐次审批，`--no-workspace` 可关闭工作区工具和文件引用。旧参数 `--allow-write` 和 `--trust-reads` 仍然有效。ACP 仍需显式指定工作区，默认逐次审批。
+
 ```sh
-omega tui --workspace-root "$PWD" --allow-write \
+omega tui \
   --model qwen3 --context-window 32768 --max-tokens 4096 \
   --history-window 32 --checks-file "$HOME/.config/omega/checks.json"
 ```
@@ -46,12 +50,12 @@ omega tui --workspace-root "$PWD" --allow-write \
 {"checks":[{"name":"test","program":"/usr/bin/make","args":["test"],"timeout_seconds":60}]}
 ```
 
-命令、参数、超时和目录会进入审批预览。检查程序可以执行工作区代码、写文件和使用网络。环境清理和进程组终止不能隔离不可信仓库。请使用单独的低权限账户或沙箱，并将会话目录、MCP 配置、扩展文件、程序和凭据置于可写工作区外。文件能力默认关闭。指定工作区后可按行读取 4 MiB 内的文本，单次结果有 64 KiB 上限。多段修改仅作用于一个文件，最多 32 个互不重叠的唯一匹配。递归发现读取嵌套的 .gitignore，显式路径不受忽略规则限制。
+命令、参数、超时和目录会进入审批预览。检查程序可以执行工作区代码、写文件和使用网络。环境清理和进程组终止不能隔离不可信仓库。请使用单独的低权限账户或沙箱，并将会话目录、MCP 配置、扩展文件、程序和凭据置于可写工作区外。读取结果会发送给模型。可按行读取 4 MiB 内的文本，单次结果有 64 KiB 上限。多段修改仅作用于一个文件，最多 32 个互不重叠的唯一匹配。递归发现读取嵌套的 .gitignore，显式路径不受忽略规则限制。
 
 ## CLI 和 ACP
 
 ```sh
-omega --session project --id a --workspace-root "$PWD" "检查测试"
+omega --session project --id a "检查测试"
 omega --session project --id a sessions metrics
 omega --session project --id a sessions fork --to review
 omega --session project --id b --wait-for continue "继续分析"

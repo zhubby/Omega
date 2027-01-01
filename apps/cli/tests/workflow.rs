@@ -1,18 +1,10 @@
 mod support;
 use serde_json::Value;
-use std::process::Command;
 
 #[test]
 fn suspended_command_reopens_and_forks_without_dispatch() {
     let temp = tempfile::tempdir().unwrap();
-    let run = |args: &[&str]| {
-        Command::new(support::binary())
-            .current_dir(temp.path())
-            .env("OMEGA_SESSION_DIR", "sessions")
-            .args(args)
-            .output()
-            .unwrap()
-    };
+    let run = |args: &[&str]| support::command(temp.path()).args(args).output().unwrap();
     let common = [
         "--session-dir",
         "runs-sessions",
@@ -80,9 +72,7 @@ fn suspended_command_reopens_and_forks_without_dispatch() {
 #[test]
 fn invalid_model_options_fail_before_persisting_a_command() {
     let temp = tempfile::tempdir().unwrap();
-    let output = Command::new(support::binary())
-        .current_dir(temp.path())
-        .env("OMEGA_SESSION_DIR", "sessions")
+    let output = support::command(temp.path())
         .args([
             "--protocol",
             "messages",

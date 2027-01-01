@@ -50,6 +50,7 @@ pub fn line(
         Input::Terminal(ev) => ev,
     };
     match event {
+        Event::Paste(_) if ui.shortcuts.is_some() => {}
         Event::Paste(text) => {
             let text = safe(&text.replace("\r\n", "\n").replace('\r', "\n")).replace('\t', "  ");
             // Bracketed paste is edited as text. A pasted /allow is never
@@ -70,32 +71,54 @@ pub fn line(
             editor.insert(&text);
         }
         Event::Key(key) if key.kind != KeyEventKind::Release => {
-            let ctrl = key.modifiers.contains(Mod::CONTROL);
-            let alt = key.modifiers.contains(Mod::ALT);
-            match key.code {
-                Key::Char('d') if ctrl => return Some("/quit".into()),
-                Key::Esc | Key::Char('c') if key.code == Key::Esc || ctrl => {
+            let chord = (key.modifiers, key.code);
+            if chord == (Mod::CONTROL, Key::Char('d')) {
+                return Some("/quit".into());
+            }
+            let toggle = matches!(
+                chord,
+                (Mod::NONE, Key::F(1)) | (Mod::CONTROL, Key::Char('g'))
+            );
+            let cancel = matches!(
+                chord,
+                (Mod::NONE, Key::Esc) | (Mod::CONTROL, Key::Char('c'))
+            );
+            if key.kind == KeyEventKind::Repeat && (toggle || cancel) {
+                return None;
+            }
+            if let Some(panel) = &mut ui.shortcuts {
+                if toggle || cancel {
+                    ui.shortcuts = None;
+                } else if key.modifiers.is_empty() {
+                    panel.navigate(key.code);
+                }
+                return None;
+            }
+            match chord {
+                _ if toggle => ui.shortcuts = Some(Default::default()),
+                _ if cancel => {
                     if active {
                         return Some("/cancel".into());
                     }
                     ui.editor.clear();
                 }
-                Key::Char('o') if ctrl => {
+                (Mod::CONTROL, Key::Char('l')) => ui.redraw(),
+                (Mod::CONTROL, Key::Char('o')) if key.kind == KeyEventKind::Press => {
                     ui.folded = !ui.folded;
                     ui.scroll = 0;
                 }
-                Key::Char('v') if ctrl && !active => return Some("/paste-image".into()),
-                Key::PageUp => ui.scroll = ui.scroll.saturating_add(8),
-                Key::PageDown => ui.scroll = ui.scroll.saturating_sub(8),
-                Key::Enter if !key.modifiers.contains(Mod::SHIFT) => {
+                (Mod::CONTROL, Key::Char('v')) if !active => return Some("/paste-image".into()),
+                (Mod::NONE, Key::PageUp) => ui.scroll = ui.scroll.saturating_add(8),
+                (Mod::NONE, Key::PageDown) => ui.scroll = ui.scroll.saturating_sub(8),
+                (Mod::NONE | Mod::ALT, Key::Enter) => {
                     ui.scroll = 0;
                     let text = ui.editor.submit();
-                    if alt && active {
+                    if key.modifiers == Mod::ALT && active {
                         return Some(format!("/steer {text}"));
                     }
                     return Some(text);
                 }
-                Key::Char(c) if alt => {
+                (Mod::ALT, Key::Char(c)) => {
                     let key = format!("alt+{c}");
                     if let Some(cmd) = extensions
                         .commands
@@ -183,4 +206,83 @@ pub async fn clipboard() -> Result<InputBlock> {
         Ok(block)
     })
     .await?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crossterm::event::KeyEvent;
+    use omega_extensions::UiCommand;
+
+    #[test]
+    fn shortcuts_panel_keeps_drafts_and_extension_keys_separate() {
+        let mut ui = Screen::new(false).unwrap();
+        ui.editor.insert("待确认");
+        ui.scroll = 8;
+        let extensions = ExtensionUi {
+            commands: vec![UiCommand {
+                name: "demo.check".into(),
+                shortcut: Some("alt+g".into()),
+                template: "Check".into(),
+            }],
+            ..Default::default()
+        };
+        let press = |ui: &mut Screen, key| {
+            line(
+                Input::Terminal(Event::Key(key)),
+                ui,
+                None,
+                &extensions,
+                true,
+            )
+        };
+        let toggle = KeyEvent::new(Key::Char('g'), Mod::CONTROL);
+        let extension = KeyEvent::new(Key::Char('g'), Mod::ALT);
+        assert_eq!(press(&mut ui, toggle), None);
+        for event in [
+            KeyEvent {
+                kind: KeyEventKind::Repeat,
+                ..toggle
+            },
+            KeyEvent {
+                kind: KeyEventKind::Release,
+                ..toggle
+            },
+            extension,
+            KeyEvent::new(Key::Char('o'), Mod::CONTROL),
+            KeyEvent::new(Key::Char('u'), Mod::CONTROL),
+            KeyEvent::new(Key::Enter, Mod::ALT),
+            KeyEvent::new(Key::PageUp, Mod::NONE),
+        ] {
+            assert_eq!(press(&mut ui, event), None);
+            assert!(ui.shortcuts.is_some());
+        }
+        let cancel = KeyEvent::new(Key::Char('c'), Mod::CONTROL);
+        assert_eq!(press(&mut ui, cancel), None);
+        assert!(ui.shortcuts.is_none());
+        assert!(ui.folded);
+        assert_eq!(ui.scroll, 8);
+        assert_eq!(ui.editor.text, "待确认");
+        assert_eq!(press(&mut ui, cancel), Some("/cancel".into()));
+        assert_eq!(
+            press(&mut ui, extension),
+            Some("/ext demo.check 待确认".into())
+        );
+    }
+
+    #[test]
+    fn mixed_modifiers_do_not_quit_cancel_or_submit() {
+        let mut ui = Screen::new(false).unwrap();
+        ui.editor.insert("/allow");
+        for code in [Key::Char('d'), Key::Char('c'), Key::Char('o'), Key::Enter] {
+            let event = KeyEvent::new(code, Mod::CONTROL | Mod::ALT);
+            let input = Input::Terminal(Event::Key(event));
+            assert_eq!(
+                line(input, &mut ui, None, &ExtensionUi::default(), true),
+                None
+            );
+        }
+        assert_eq!(ui.editor.text, "/allow");
+        assert!(ui.folded);
+    }
 }

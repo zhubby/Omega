@@ -1,4 +1,5 @@
 //! Interactive terminal with a line-mode fallback for pipes.
+mod brand;
 mod editor;
 mod input;
 mod screen;
@@ -6,9 +7,9 @@ use clap::{Parser, ValueEnum};
 use input::Input;
 use omega::*;
 use omega_extensions::ExtensionUi;
-use omega_host::HostOptions;
+use omega_host::{ConfigOptions, HostOptions, WorkspaceOptions};
 use omega_jsonl::JsonlStore;
-use screen::Screen;
+use screen::{Role, Screen};
 use std::{
     io::{self, IsTerminal, Write},
     path::PathBuf,
@@ -31,14 +32,10 @@ pub struct Options {
     session_dir: Option<PathBuf>,
     #[arg(long, default_value = "terminal")]
     session: String,
-    #[arg(long, default_value = "http://127.0.0.1:18991")]
-    endpoint: String,
-    #[arg(long, default_value = "qwen3")]
-    model: String,
-    #[arg(long)]
-    workspace_root: Option<PathBuf>,
-    #[arg(long, requires = "workspace_root")]
-    allow_write: bool,
+    #[command(flatten)]
+    config: ConfigOptions,
+    #[command(flatten)]
+    workspace: WorkspaceOptions,
     #[arg(long, value_enum, default_value = "auto")]
     tui_mode: Mode,
     /// Echo prompts locally. No provider requests.
@@ -94,6 +91,7 @@ const HELP: &str = "/status  /history  /resume [id]  /fork NAME [id]  /quit
 /ext [namespace.command input]  /project  /queue  /edit ID TEXT
 /allow  /reject  /reconcile JSON  /steer TEXT  /follow TEXT
 /compact  /pause KEY  /signal KEY  /withdraw ID  /cancel
+F1 or Ctrl+G shortcuts · Ctrl+J newline · Ctrl+O tools · Ctrl+L latest
 Ctrl+V clipboard PNG · Alt+Enter steer · Tab path · @file include · PgUp/PgDn scroll";
 fn split(line: &str) -> (&str, &str) {
     line.split_once(' ')
@@ -114,19 +112,56 @@ async fn build(opts: &Options, host: &HostOptions, store: &Arc<JsonlStore>) -> R
     let model = if opts.demo {
         Runtime::builder(Echo)
     } else {
-        Runtime::builder(host.model(&opts.endpoint, &opts.model, false)?)
+        Runtime::builder(host.model(opts.config.endpoint(), opts.config.model(), false)?)
     };
-    let b = host.configure(model, opts.workspace_root.as_deref(), opts.allow_write)?;
+    let b = host.configure(
+        model,
+        opts.workspace.root(),
+        opts.workspace.writes_enabled(),
+    )?;
     Ok(host
         .connect(b, false)
         .await?
         .approval("terminal", 600)
         .store(store.clone())
-        .version(host.version(
-            serde_json::json!(["terminal", opts.demo, opts.model, opts.endpoint]).to_string(),
-        ))
+        .version(
+            host.version(
+                serde_json::json!([
+                    "terminal",
+                    opts.demo,
+                    opts.config.model(),
+                    opts.config.endpoint()
+                ])
+                .to_string(),
+            ),
+        )
         .build()?)
 }
+fn display_status(run: &RunHandle) -> Result<(RunStatus, String)> {
+    let state = run.status()?;
+    let mut text = match state {
+        RunStatus::WaitingApproval => "Approval required".into(),
+        RunStatus::WaitingReconcile => "Verify the result".into(),
+        RunStatus::WaitingChildren => "Waiting for subtasks".into(),
+        _ => state.to_string(),
+    };
+    let pending = run.pending_inputs()?.len();
+    if pending > 0 {
+        text.push_str(&format!("  ·  {pending} queued"));
+    }
+    let usage = run.token_usage()?;
+    if usage.input != 0 || usage.output != 0 {
+        text.push_str(&format!("  ·  ↑ {}  ↓ {}", usage.input, usage.output));
+    }
+    if let Some(report) = run.token_report()? {
+        text.push_str(&format!(
+            "  ·  context {}/{}",
+            report.estimated_input, report.window
+        ));
+    }
+    Ok((state, text))
+}
+
 fn stats(run: &RunHandle) -> Result<String> {
     let usage = run.token_usage()?;
     let tokens = run.token_report()?.map_or(String::new(), |r| {
@@ -245,10 +280,12 @@ impl Terminal {
                     cursor += 1;
                     match e {
                         RuntimeEvent::ModelTextDelta { text } => {
-                            self.ui.write(&text, false);
+                            self.ui.write(&text, Role::Answer);
                             printed.push_str(&text);
                         }
-                        RuntimeEvent::ToolOutputDelta { text, .. } => self.ui.write(&text, true),
+                        RuntimeEvent::ToolOutputDelta { text, .. } => {
+                            self.ui.write(&text, Role::Tool)
+                        }
                         _ => {}
                     }
                 }
@@ -261,21 +298,26 @@ impl Terminal {
                     Event::Ended(outcome) => {
                         match outcome {
                             Outcome::Completed(text) if printed.ends_with(&text) => {
-                                self.ui.line("")
+                                self.ui.message(Role::Answer, "")
                             }
-                            Outcome::Completed(text) => self.ui.line(text),
-                            other => self.ui.line(format!("\n{other:?}")),
+                            Outcome::Completed(text) => self.ui.message(Role::Answer, text),
+                            other => self.ui.message(Role::Error, format!("{other:?}")),
                         }
-                        self.ui.status = stats(&run)?;
+                        self.ui.status = Some(display_status(&run)?);
                         return Ok(true);
                     }
                     Event::ToolResult { id, output } if self.ui.fullscreen => {
-                        self.ui.line(format!(
-                            "tool {id} · {}",
-                            if output.is_ok() { "done" } else { "failed" }
-                        ));
-                        self.ui
-                            .write(&format!("{}\n", serde_json::to_string(&output)?), true);
+                        self.ui.message(
+                            Role::Result,
+                            format!(
+                                "tool {id} · {}",
+                                if output.is_ok() { "done" } else { "failed" }
+                            ),
+                        );
+                        self.ui.write(
+                            &format!("{}\n", serde_json::to_string(&output)?),
+                            Role::Tool,
+                        );
                     }
                     _ => {}
                 }
@@ -290,8 +332,10 @@ impl Terminal {
                     "Verify the external effect, then /reconcile JSON"
                 };
                 let preview = preview(ticket)?;
-                self.ui
-                    .line(format!("\n{}\n{preview}\n{action}", ticket.call.name));
+                self.ui.message(
+                    Role::Approval,
+                    format!("{}\n{preview}\n{action}", ticket.call.name),
+                );
                 // An unfinished approval on screen must not carry over to the
                 // next ticket if the first one expired while it was typed.
                 if self.ui.editor.text.trim_start().starts_with('/') {
@@ -300,7 +344,7 @@ impl Terminal {
                 self.ui.scroll = 0;
                 displayed = ticket.key.clone();
             }
-            self.ui.status = stats(&run)?;
+            self.ui.status = Some(display_status(&run)?);
             self.ui.draw()?;
             let waiting = matches!(phase, Phase::Waiting(_) | Phase::Reconcile(_))
                 || run.wait_condition()?.is_some();
@@ -309,10 +353,10 @@ impl Terminal {
                 result=notifications.changed()=>result?,
                 next=self.input.recv(),if self.interactive||waiting=>{
                     let Some(event)=next else{return Ok(false);};
-                    if let Some(line)=input::line(event,&mut self.ui,self.opts.workspace_root.as_deref(),&self.extensions,true){
+                    if let Some(line)=input::line(event,&mut self.ui,self.opts.workspace.root(),&self.extensions,true){
                         if line.trim()=="/quit"{return Ok(false);}
                         if let Err(e)=active_command(&run,line.trim(),&displayed,&mut self.ui,&self.extensions){
-                            self.ui.line(format!("Error · {e}"));
+                            self.ui.message(Role::Error, format!("Error · {e}"));
                         }
                     }
                 }
@@ -320,7 +364,7 @@ impl Terminal {
         }
     }
 
-    fn title(&self) -> String {
+    fn refresh_header(&mut self) {
         let profile = self
             .opts
             .host
@@ -329,14 +373,10 @@ impl Terminal {
             .unwrap_or(if self.opts.demo {
                 "demo"
             } else {
-                &self.opts.model
+                self.opts.config.model()
             });
-        let mut title = format!(
-            "{} · {} · {}",
-            env!("CARGO_PKG_VERSION"),
-            self.opts.session,
-            profile
-        );
+        self.ui.session.clone_from(&self.opts.session);
+        let mut title = profile.to_owned();
         if self.image.is_some() {
             title.push_str(" · image attached");
         }
@@ -344,7 +384,7 @@ impl Terminal {
             title.push_str(" · ");
             title.push_str(label);
         }
-        title
+        self.ui.model = title;
     }
     fn session_ready(&self) -> Result<()> {
         let page = self.store.command(&self.opts.session, None)?;
@@ -409,8 +449,8 @@ impl Terminal {
                 }
                 let root = self
                     .opts
-                    .workspace_root
-                    .as_deref()
+                    .workspace
+                    .root()
                     .ok_or("Select --workspace-root")?;
                 let at = self.opts.host.project_dir.as_deref().unwrap_or(root);
                 self.ui.line(
@@ -468,9 +508,9 @@ impl Terminal {
                 let rec = page.runs.first().ok_or("Command not found")?;
                 return Ok(Some(self.runtime.resume(session, &rec.command)?));
             }
-            "/model" if arg.is_empty() => self
-                .ui
-                .line(serde_json::to_string_pretty(&self.opts.host.model_list()?)?),
+            "/model" if arg.is_empty() => self.ui.line(serde_json::to_string_pretty(
+                &self.opts.config.model_list(&self.opts.host, false)?,
+            )?),
             "/model" => {
                 self.session_ready()?;
                 let mut host = self.opts.host.clone();
@@ -505,8 +545,8 @@ impl Terminal {
                 let (image, prompt) = if cmd == "/image" {
                     let root = self
                         .opts
-                        .workspace_root
-                        .as_deref()
+                        .workspace
+                        .root()
                         .ok_or("Select --workspace-root")?;
                     (omega_host::image_file(root, path.as_ref())?, text)
                 } else {
@@ -523,27 +563,25 @@ impl Terminal {
             _ if cmd.starts_with('/') => self.ui.line(HELP),
             _ => {
                 return self
-                    .submit(input::references(
-                        line,
-                        self.opts.workspace_root.as_deref(),
-                    )?)
+                    .submit(input::references(line, self.opts.workspace.root())?)
                     .map(Some);
             }
         }
         Ok(None)
     }
     async fn run(&mut self) -> Result<()> {
-        self.ui.line(format!(
-            "Omega {} · {} · /help",
-            env!("CARGO_PKG_VERSION"),
-            self.opts.session
-        ));
-        for label in &self.extensions.status {
-            self.ui.line(label);
+        if !self.ui.fullscreen {
+            self.ui.line(format!(
+                "Omega {} · {} · /help",
+                env!("CARGO_PKG_VERSION"),
+                self.opts.session
+            ));
+            for label in &self.extensions.status {
+                self.ui.line(label);
+            }
         }
-        self.ui.status = "Ready · /help".into();
         loop {
-            self.ui.title = self.title();
+            self.refresh_header();
             self.ui.draw()?;
             if self.interactive && !self.ui.fullscreen {
                 print!("\n{} › ", safe(&self.opts.session));
@@ -555,7 +593,7 @@ impl Terminal {
             let Some(line) = input::line(
                 event,
                 &mut self.ui,
-                self.opts.workspace_root.as_deref(),
+                self.opts.workspace.root(),
                 &self.extensions,
                 false,
             ) else {
@@ -565,25 +603,27 @@ impl Terminal {
             if line == "/quit" {
                 break;
             }
-            if self.ui.fullscreen && !line.starts_with('/') {
-                self.ui.line(format!("› {line}"));
+            if self.ui.fullscreen && !line.is_empty() && !line.starts_with('/') {
+                self.ui.message(Role::User, line);
             }
             match self.idle(line).await {
                 Ok(Some(run)) => {
-                    self.ui.title = self.title();
+                    self.refresh_header();
                     if !self.interact(run).await? {
                         break;
                     }
                 }
                 Ok(None) => {}
-                Err(e) => self.ui.line(format!("Error · {e}")),
+                Err(e) => self.ui.message(Role::Error, format!("Error · {e}")),
             }
         }
         Ok(())
     }
 }
 
-pub async fn run(opts: Options) -> Result<()> {
+pub async fn run(mut opts: Options) -> Result<()> {
+    opts.config
+        .apply(&mut opts.host, &mut opts.workspace, false, false)?;
     let session_dir = opts
         .session_dir
         .clone()
@@ -605,7 +645,24 @@ pub async fn run(opts: Options) -> Result<()> {
             Mode::Full => true,
             Mode::Line => false,
         };
-    let ui = Screen::new(fullscreen)?;
+    let mut ui = Screen::new(fullscreen)?;
+    if fullscreen && let Some(root) = opts.workspace.root() {
+        let path = root.canonicalize().unwrap_or_else(|_| root.into());
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let display = home
+            .as_ref()
+            .and_then(|h| path.strip_prefix(h).ok())
+            .map(|rel| PathBuf::from("~").join(rel))
+            .unwrap_or(path);
+        ui.workspace = Some(display.display().to_string());
+        ui.access = match (opts.host.trust_reads, opts.workspace.writes_enabled()) {
+            (true, true) => "Ask to write",
+            (false, true) => "Ask to read & write",
+            (true, false) => "Read only",
+            (false, false) => "Read only · ask to read",
+        }
+        .into();
+    }
     Terminal {
         opts,
         store,

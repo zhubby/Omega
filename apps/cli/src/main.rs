@@ -1,6 +1,8 @@
+mod config;
+
 use clap::{Args, CommandFactory, Parser, Subcommand, error::ErrorKind};
 use omega::*;
-use omega_host::HostOptions;
+use omega_host::{ConfigOptions, HostOptions, WorkspaceOptions};
 use omega_jsonl::JsonlStore;
 use omega_mcp::Mcp;
 use omega_protocol::CliExitCode;
@@ -49,7 +51,16 @@ struct Options {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Print sanitized model profiles and current login availability.
+    /// Show and manage the global TOML configuration without starting a session.
+    #[command(
+        defer(config::help),
+        after_help = "Use --config PATH to select another file. Changes apply on the next launch.\n\nExamples\n  omega config get model.name\n  omega config set permissions.read ask\n  omega config unset model.temperature"
+    )]
+    Config {
+        #[command(subcommand)]
+        action: Option<config::Action>,
+    },
+    /// Show the configured model or list model profiles and login availability.
     Models,
     /// Read stored sessions offline or explicitly resume a saved command.
     Sessions {
@@ -138,16 +149,14 @@ enum Sessions {
 struct RunOptions {
     #[command(flatten)]
     host: HostOptions,
+    #[command(flatten)]
+    workspace: WorkspaceOptions,
     /// Attach a workspace image to a new command.
-    #[arg(long, global = true, requires = "workspace_root")]
+    #[arg(long, global = true, conflicts_with = "no_workspace")]
     image: Vec<PathBuf>,
     #[arg(skip)]
     resuming: bool,
     #[arg(long, global = true)]
-    workspace_root: Option<PathBuf>,
-    #[arg(long, global = true, requires = "workspace_root")]
-    allow_write: bool,
-    #[arg(long, global = true, requires = "context_window")]
     compact: bool,
     #[arg(long, global = true)]
     steer: Option<String>,
@@ -157,11 +166,9 @@ struct RunOptions {
     signal: Option<String>,
     #[arg(long, global = true, conflicts_with = "signal")]
     wait_for: Option<String>,
-    #[arg(global = true, long, default_value = "http://127.0.0.1:18991")]
-    endpoint: String,
-    #[arg(global = true, long, default_value = "qwen3")]
-    model: String,
-    #[arg(global = true, long, conflicts_with = "protocol")]
+    #[command(flatten)]
+    config: ConfigOptions,
+    #[arg(global = true, long, conflicts_with_all = ["protocol", "profile"])]
     messages: bool,
     #[arg(global = true, long, conflicts_with = "mcp_config")]
     mcp: Option<String>,
@@ -417,9 +424,48 @@ fn main() -> CliResult<ExitCode> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn run_cli(mut options: Options) -> CliResult<ExitCode> {
+    // Preserve a literal one-shot prompt named "config".
+    if matches!(options.command, Some(Command::Config { action: None }))
+        && options.id.is_some()
+        && options.prompt.is_none()
+    {
+        options.command = None;
+        options.prompt = Some("config".into());
+    }
+    if matches!(
+        &options.command,
+        None | Some(
+            Command::Models
+                | Command::Sessions {
+                    action: None | Some(Sessions::Resume)
+                }
+        )
+    ) {
+        let run = &mut options.run;
+        run.config.apply(
+            &mut run.host,
+            &mut run.workspace,
+            run.messages,
+            run.mcp.is_some(),
+        )?;
+        if !run.image.is_empty() && run.workspace.root().is_none() {
+            return Err("--image requires an enabled workspace, pass --workspace-root DIR".into());
+        }
+        if run.compact && run.host.context_window.is_none() && run.host.profile.is_none() {
+            return Err("--compact requires a context window or model profile".into());
+        }
+    }
     match options.command {
+        Some(Command::Config { action }) => {
+            if options.id.is_some() || options.prompt.is_some() || options.list_skills {
+                return Err("config does not accept --id, a prompt or --list-skills".into());
+            }
+            config::run(&options.run.config, action.unwrap_or_default())?;
+            return Ok(ExitCode::SUCCESS);
+        }
         Some(Command::Models) => {
-            println!("{}", options.run.host.model_list()?);
+            let run = &options.run;
+            println!("{}", run.config.model_list(&run.host, run.messages)?);
             return Ok(ExitCode::SUCCESS);
         }
         Some(Command::Sessions {
@@ -465,11 +511,7 @@ async fn run_cli(mut options: Options) -> CliResult<ExitCode> {
         None => {}
     }
     if options.list_skills && options.run.host.trust_project {
-        let root = options
-            .run
-            .workspace_root
-            .as_deref()
-            .ok_or("missing project root")?;
+        let root = options.run.workspace.root().ok_or("missing project root")?;
         let info = omega_host::Project::discover(
             root,
             options.run.host.project_dir.as_deref().unwrap_or(root),
@@ -522,10 +564,7 @@ async fn execute(
         }
         for path in &options.image {
             blocks.push(omega_host::image_file(
-                options
-                    .workspace_root
-                    .as_deref()
-                    .ok_or("missing workspace")?,
+                options.workspace.root().ok_or("missing workspace")?,
                 path,
             )?);
         }
@@ -557,16 +596,16 @@ async fn execute(
         script.push(vec![Frame::Text("demo complete".into()), Frame::Done]);
         Runtime::builder(ScriptedModel::new(script))
     } else {
-        Runtime::builder(
-            options
-                .host
-                .model(&options.endpoint, &options.model, options.messages)?,
-        )
+        Runtime::builder(options.host.model(
+            options.config.endpoint(),
+            options.config.model(),
+            options.messages,
+        )?)
     };
     builder = options.host.configure(
         builder,
-        options.workspace_root.as_deref(),
-        options.allow_write,
+        options.workspace.root(),
+        options.workspace.writes_enabled(),
     )?;
     let legacy = options.mcp.is_some();
     if let Some(program) = options.mcp {
@@ -580,8 +619,8 @@ async fn execute(
     let version = serde_json::to_string(&(
         options.demo,
         options.messages,
-        options.model,
-        options.endpoint,
+        options.config.model(),
+        options.config.endpoint(),
     ))?;
     let runtime = options
         .host

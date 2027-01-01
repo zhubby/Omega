@@ -1,0 +1,32 @@
+# Omega 启动时读取这个文件。修改后重新启动即可生效。
+# 命令行参数优先。使用 omega --no-config 可临时跳过配置。
+
+[model]
+provider = "openai"
+endpoint = "http://127.0.0.1:18991"
+name = "qwen3"
+# HTTPS 服务可通过环境变量 OMEGA_API_KEY 提供密钥。
+# 如需使用模型档案，可以启用下面两行。请先准备好对应的 JSON 文件。
+# models_file = "models.json"
+# profile = "local"
+
+[workspace]
+# 相对路径以每次启动 omega 的目录为准。
+root = "."
+# enabled = false  # 关闭内置工作区工具
+
+[permissions]
+read = "allow" # allow 免审批，ask 逐次审批
+write = "ask"  # ask 逐次审批，deny 禁用文件创建和编辑
+shell = "ask"  # 仅适用于检查清单中的命令，可改为 deny
+
+# 以下清单的相对路径以本配置文件所在目录为准，也支持 ~/ 路径。
+# MCP 和扩展可能启动外部程序，请仅启用你信任的清单。
+# [mcp]
+# config = "mcp.json"
+
+# [extensions]
+# config = "extensions.json"
+
+# [checks]
+# config = "checks.json"

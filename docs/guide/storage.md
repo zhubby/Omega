@@ -57,6 +57,14 @@ omega --session-dir /var/lib/omega/sessions sessions replay --id command-42 --of
 state, checkpoint chain, and JSONL framing. `page` and `event_page` expose
 bounded command and event reads with explicit cursors.
 
+## Observability
+
+Pass `--trace-file PATH` to the CLI or ACP to record tool calls, approvals and
+timings in a new JSON Lines file. Choose a different path for each process.
+The trace omits prompts, model output, tool arguments, results and approval
+keys. Keep traces private because predictable identifiers can be guessed
+from their hashes.
+
 ## Compatibility
 
 Current files use snapshot version 3. Versions 1 through 3 are accepted for

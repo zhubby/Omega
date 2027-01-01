@@ -139,9 +139,18 @@ impl HostOptions {
         self.profile
             .as_ref()
             .map(|alias| {
-                self.profiles()?
+                let mut selected = self
+                    .profiles()?
                     .remove(alias)
-                    .ok_or_else(|| "unknown model profile".to_string())
+                    .ok_or("unknown model profile")?;
+                if let Some(limit) = self.profile_limits.max_tokens {
+                    selected.max_tokens = limit;
+                }
+                if let Some(window) = self.profile_limits.context_window {
+                    selected.context_window = window;
+                }
+                validate(alias, &selected)?;
+                Ok(selected)
             })
             .transpose()
     }

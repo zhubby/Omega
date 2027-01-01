@@ -22,6 +22,6 @@ omega-protocol = { path = "../../crates/omega-protocol" }
 tokio.workspace = true
 clap = { version = "4", features=["derive"] }
 serde_json.workspace = true
-
-[dev-dependencies]
+toml_edit = "0.25"
+shlex = "2"
 tempfile = "3"

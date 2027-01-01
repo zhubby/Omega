@@ -8,6 +8,23 @@ use unicode_segmentation::UnicodeSegmentation;
 
 pub const LIMIT: usize = 65536;
 
+/// Cross intervening whitespace and then one word, in either direction.
+fn word_bytes<'a>(graphemes: impl Iterator<Item = &'a str>) -> usize {
+    let mut in_word = false;
+    let mut bytes = 0;
+    for g in graphemes {
+        if g.starts_with(char::is_whitespace) {
+            if in_word {
+                break;
+            }
+        } else {
+            in_word = true;
+        }
+        bytes += g.len();
+    }
+    bytes
+}
+
 #[derive(Default)]
 pub struct Editor {
     pub text: String,
@@ -90,39 +107,67 @@ impl Editor {
                 .next()
                 .map_or(0, str::len)
     }
+    fn previous_word(&self) -> usize {
+        self.cursor - word_bytes(self.text[..self.cursor].graphemes(true).rev())
+    }
+    fn next_word(&self) -> usize {
+        self.cursor + word_bytes(self.text[self.cursor..].graphemes(true))
+    }
+    fn line_end(&self) -> usize {
+        self.text[self.cursor..]
+            .find('\n')
+            .map_or(self.text.len(), |offset| self.cursor + offset)
+    }
     pub fn key(&mut self, key: KeyEvent, root: Option<&Path>) {
-        let ctrl = key.modifiers.contains(Mod::CONTROL);
+        if !matches!(key.modifiers, Mod::NONE | Mod::SHIFT | Mod::CONTROL) {
+            return;
+        }
+        let ctrl = key.modifiers == Mod::CONTROL;
         self.hint.clear();
-        if !matches!(key.code,Key::Char('r') if ctrl) {
+        if !matches!(key.code, Key::Char('r') if ctrl) {
             self.query = None;
         }
-        match key.code {
-            Key::Char('r') if ctrl => self.recall(false, true),
-            Key::Char('u') if ctrl => self.clear(),
-            Key::Char('a') if ctrl => self.cursor = 0,
-            Key::Char('e') if ctrl => self.cursor = self.text.len(),
-            Key::Char('j') if ctrl => self.insert("\n"),
-            Key::Char(c) if !ctrl && !c.is_control() => self.insert(&c.to_string()),
-            Key::Left => self.cursor = self.previous(),
-            Key::Right => self.cursor = self.next(),
-            Key::Home => self.cursor = self.text[..self.cursor].rfind('\n').map_or(0, |i| i + 1),
-            Key::End => {
-                self.cursor += self.text[self.cursor..]
-                    .find('\n')
-                    .unwrap_or(self.text.len() - self.cursor)
+        match (ctrl, key.code) {
+            (true, Key::Char('r')) => self.recall(false, true),
+            (true, Key::Char('u')) => self.clear(),
+            (true, Key::Char('a')) => self.cursor = 0,
+            (true, Key::Char('e')) => self.cursor = self.text.len(),
+            (true, Key::Char('j')) | (false, Key::Enter) => self.insert("\n"),
+            (true, Key::Char('b')) | (false, Key::Left) => self.cursor = self.previous(),
+            (true, Key::Char('f')) | (false, Key::Right) => self.cursor = self.next(),
+            (true, Key::Char('p')) | (false, Key::Up) => self.recall(false, false),
+            (true, Key::Char('n')) | (false, Key::Down) => self.recall(true, false),
+            (true, Key::Left) => self.cursor = self.previous_word(),
+            (true, Key::Right) => self.cursor = self.next_word(),
+            (true, Key::Char('w') | Key::Backspace) => {
+                let prev = self.previous_word();
+                self.text.drain(prev..self.cursor);
+                self.cursor = prev;
             }
-            Key::Backspace => {
+            (true, Key::Delete) => {
+                self.text.drain(self.cursor..self.next_word());
+            }
+            (true, Key::Char('k')) => {
+                let mut end = self.line_end();
+                if end == self.cursor && end < self.text.len() {
+                    end += 1;
+                }
+                self.text.drain(self.cursor..end);
+            }
+            (false, Key::Char(c)) if !c.is_control() => self.insert(&c.to_string()),
+            (false, Key::Home) => {
+                self.cursor = self.text[..self.cursor].rfind('\n').map_or(0, |i| i + 1)
+            }
+            (false, Key::End) => self.cursor = self.line_end(),
+            (false, Key::Backspace) => {
                 let prev = self.previous();
                 self.text.drain(prev..self.cursor);
                 self.cursor = prev;
             }
-            Key::Delete => {
+            (false, Key::Delete) => {
                 self.text.drain(self.cursor..self.next());
             }
-            Key::Up => self.recall(false, false),
-            Key::Down => self.recall(true, false),
-            Key::Enter => self.insert("\n"),
-            Key::Tab => self.complete(root),
+            (false, Key::Tab) => self.complete(root),
             _ => {}
         }
     }
@@ -197,6 +242,68 @@ mod tests {
     fn key(code: Key) -> KeyEvent {
         KeyEvent::new(code, Mod::NONE)
     }
+    fn ctrl(code: Key) -> KeyEvent {
+        KeyEvent::new(code, Mod::CONTROL)
+    }
+
+    #[test]
+    fn word_movement_and_deletion_use_the_same_unicode_boundaries() {
+        let mut e = Editor::default();
+        e.insert("中文👩‍💻　 e\u{301}.rs\n  ");
+        e.key(ctrl(Key::Left), None);
+        assert_eq!(&e.text[e.cursor..], "e\u{301}.rs\n  ");
+        e.key(ctrl(Key::Left), None);
+        e.key(ctrl(Key::Left), None);
+        assert_eq!(e.cursor, 0);
+        e.key(ctrl(Key::Right), None);
+        assert_eq!(&e.text[..e.cursor], "中文👩‍💻");
+        e.key(ctrl(Key::Delete), None);
+        assert_eq!(e.text, "中文👩‍💻\n  ");
+        e.key(ctrl(Key::Right), None);
+        e.key(ctrl(Key::Delete), None);
+        assert_eq!(e.cursor, e.text.len());
+        e.key(ctrl(Key::Char('w')), None);
+        assert!(e.text.is_empty());
+        assert_eq!(e.cursor, 0);
+        e.insert("one two");
+        e.key(ctrl(Key::Backspace), None);
+        assert_eq!(e.text, "one ");
+    }
+
+    #[test]
+    fn character_shortcuts_and_kill_line_preserve_graphemes() {
+        let mut e = Editor::default();
+        e.insert("👩‍💻名字\nsecond");
+        e.key(ctrl(Key::Char('a')), None);
+        e.key(ctrl(Key::Char('f')), None);
+        assert_eq!(e.cursor, "👩‍💻".len());
+        e.key(ctrl(Key::Char('k')), None);
+        assert_eq!(e.text, "👩‍💻\nsecond");
+        e.key(ctrl(Key::Char('k')), None);
+        assert_eq!(e.text, "👩‍💻second");
+        e.key(ctrl(Key::Char('b')), None);
+        assert_eq!(e.cursor, 0);
+        e.key(ctrl(Key::Char('e')), None);
+        e.key(ctrl(Key::Char('k')), None);
+        assert_eq!(e.text, "👩‍💻second");
+    }
+
+    #[test]
+    fn history_shortcuts_restore_the_draft_and_ignore_mixed_modifiers() {
+        let mut e = Editor::default();
+        e.insert("earlier");
+        e.submit();
+        e.insert("draft");
+        e.key(ctrl(Key::Char('p')), None);
+        assert_eq!(e.text, "earlier");
+        e.key(ctrl(Key::Char('n')), None);
+        for code in [Key::Char('p'), Key::Char('u'), Key::Left, Key::Backspace] {
+            e.key(KeyEvent::new(code, Mod::CONTROL | Mod::ALT), None);
+        }
+        assert_eq!(e.text, "draft");
+        assert_eq!(e.cursor, e.text.len());
+    }
+
     #[test]
     fn graphemes_history_and_draft() {
         let mut e = Editor::default();
@@ -206,7 +313,7 @@ mod tests {
         e.insert("another");
         e.submit();
         e.insert("中");
-        e.key(KeyEvent::new(Key::Char('r'), Mod::CONTROL), None);
+        e.key(ctrl(Key::Char('r')), None);
         assert_eq!(e.text, "中文");
         e.key(key(Key::Down), None);
         e.key(key(Key::Down), None);

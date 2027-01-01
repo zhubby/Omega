@@ -1,4 +1,3 @@
-use std::process::Command;
 mod support;
 
 #[test]
@@ -10,9 +9,7 @@ fn json_mode_is_accepted_for_machine_output() {
         "---\nname: example\ndescription: Example\n---\nsecret body",
     )
     .unwrap();
-    let result = Command::new(support::binary())
-        .current_dir(directory.path())
-        .env("OMEGA_SESSION_DIR", "sessions")
+    let result = support::command(directory.path())
         .args(["--json", "--skills-dir", "skills", "--list-skills"])
         .output()
         .unwrap();
@@ -28,9 +25,7 @@ fn json_mode_is_accepted_for_machine_output() {
 fn empty_skill_catalog_is_one_json_array() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(directory.path().join(".omega/skills")).unwrap();
-    let result = Command::new(support::binary())
-        .current_dir(directory.path())
-        .env("OMEGA_SESSION_DIR", "sessions")
+    let result = support::command(directory.path())
         .args(["--json", "--list-skills"])
         .output()
         .unwrap();

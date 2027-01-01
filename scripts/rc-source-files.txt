@@ -16,7 +16,9 @@ apps/cli/tests/fixtures/initialize.json
 apps/cli/tests/protocol_contract.rs
 apps/cli/tests/stdio.rs
 apps/cli/Cargo.toml
+apps/cli/src/config.rs
 apps/cli/src/main.rs
+apps/cli/tests/config.rs
 apps/cli/tests/host.rs
 apps/cli/tests/entrypoint.rs
 apps/cli/tests/json_contract.rs
@@ -102,6 +104,7 @@ docs/superpowers/specs/2026-12-19-m9-coding-tools-design.md
 docs/superpowers/specs/2026-12-20-m19-release-gates-design.md
 docs/superpowers/specs/2026-12-20-m20-rc-acceptance-design.md
 docs/superpowers/specs/2026-12-20-m21-distribution-design.md
+examples/config.toml
 examples/provider_probe/Cargo.toml
 examples/provider_probe/tests/stream.rs
 examples/rc_host/Cargo.lock
@@ -199,6 +202,7 @@ crates/omega-evals/src/verify.rs
 crates/omega-extensions/PACKAGES.md
 crates/omega-extensions/src/ui.rs
 crates/omega-host/src/catalog.rs
+crates/omega-host/src/config.rs
 crates/omega-host/src/project.rs
 crates/omega-host/tests/settings.rs
 crates/omega-mcp/src/discovery.rs
@@ -206,9 +210,11 @@ crates/omega-rig/tests/content.rs
 crates/omega-runtime/src/content.rs
 crates/omega-runtime/src/memory.rs
 crates/omega-tui/README.md
+crates/omega-tui/src/brand.rs
 crates/omega-tui/src/editor.rs
 crates/omega-tui/src/input.rs
 crates/omega-tui/src/screen.rs
+crates/omega-tui/src/screen/shortcuts.rs
 apps/cli/tests/pty.py
 scripts/compare.py
 scripts/compare_fixture.py

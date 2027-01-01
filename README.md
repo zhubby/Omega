@@ -41,12 +41,19 @@ Type `/help` for terminal commands and `/quit` to exit. After [installing Omega]
 | --- | --- |
 | `omega` or `omega tui` | Open the [interactive terminal](crates/omega-tui/README.md). |
 | `omega --id hello "Hello"` | Send one prompt to the configured model. Use a fresh ID for each new command. |
+| `omega config` | Show the saved TOML. Run `omega config --help` for editing and validation commands. |
 | `omega models` | Inspect model profiles and [login status](docs/guide/model-login.md). |
 | `omega sessions list` | List saved sessions offline. |
 | `omega acp` | Start the [editor adapter](#editor-integration) over standard input and output. |
 | `omega evals --suite --trials 3` | Run all eight [offline evaluation scenarios](crates/omega-evals/README.md) three times each. |
 
-**Using the published release?** The [Omega 1.14.0 Linux x86_64 archive](https://github.com/zhubby/Omega/releases/tag/v1.14.0) predates this change. After [verifying the archive](docs/distribution-acceptance.md#verify), use its separate `omega-tui`, `omega-acp`, and `omega-evals` executables for those commands. The examples below use the current source.
+**Workspace access.** Start `omega`, `omega tui` or a one-shot prompt in the project directory. The model can list, search and read files there without asking. Each file creation or edit needs approval. Review the proposed change and enter `/allow` or `/reject` in the terminal. A one-shot command exits with code 20 and prints an approval ticket.
+
+Use `--workspace-root DIR` to choose another directory, `--read-only` to disable built-in edits, `--confirm-reads` to review each local read or `--no-workspace` to disable workspace tools. Read results go to the model, including files explicitly requested by path even if Git ignores them. Keep secrets outside the workspace. Project instructions, checks, MCP servers and extensions still require explicit configuration.
+
+**Global configuration.** Run `omega config path` to locate your settings. On first use, `omega config init` creates the [example TOML](examples/config.toml) without overwriting an existing file. Use `omega config edit` to edit it or `omega config set permissions.read ask` to change one setting. The terminal and one-shot commands load it at startup. Command-line options take precedence. Use `omega --config PATH` to select a different file or `omega --no-config` to skip it. See the [configuration guide](docs/guide/cli-and-mcp.md#global-configuration).
+
+**Using the published release?** The [Omega 1.14.0 Linux x86_64 archive](https://github.com/zhubby/Omega/releases/tag/v1.14.0) predates these changes. After [verifying the archive](docs/distribution-acceptance.md#verify), use its separate `omega-tui`, `omega-acp`, and `omega-evals` executables for those commands. The examples below use the current source.
 
 The [1.14 guide](docs/guide/roadmap-1.14.md) covers project rules, targeted checks, images, session trees and MCP discovery. See also the [coding host](crates/omega-coding/README.md), [MCP configuration](crates/omega-mcp/README.md), [extension protocol](crates/omega-extensions/README.md) and [extension packages](crates/omega-extensions/PACKAGES.md).
 
@@ -116,7 +123,7 @@ Set `.model_timeout(Duration::from_secs(90))` and `.tool_timeout(Duration::from_
 
 Model adapters may stream text. They must assemble a complete `Frame::Call` for each tool and send `Frame::Done` only after a successful response. An interrupted stream fails the turn before any calls from that turn can run.
 
-**Tool access defaults to deny.** Omega validates the arguments against the registered schema and checks the host policy. The executor receives an `AuthorizedAction` only after any required approval. See the [order executor and policy](crates/omega/examples/order.rs) for a working example.
+**SDK tool access defaults to deny.** Omega validates the arguments against the registered schema and checks the host policy. The executor receives an `AuthorizedAction` only after any required approval. See the [order executor and policy](crates/omega/examples/order.rs) for a working example.
 
 ### Follow a run
 
@@ -182,7 +189,7 @@ Add `--offset 0 --limit 50` to `sessions inspect` for a page of commands with `o
 
 The CLI and ACP accept `--trace-file PATH` for opt-in JSON Lines diagnostics. Use a new file for each process. Logs include hashed identifiers, timings, sizes, and status. Prompts, model output, tool arguments, results, and approval keys stay out of the trace. Keep the file private because predictable identifiers can be guessed.
 
-To continue work, use `sessions resume` with the original model, skills and tool settings. It reads the saved prompt and rejects unknown IDs. Both `resume` and `replay` select the latest command if you omit `--id`. For example, to approve a pending demo request after verifying its ticket, run
+To continue work, use `sessions resume` with the original model, skills and tool settings. For older commands that had no workspace, add `--no-workspace`. For older workspace commands, add `--read-only` if writes were disabled and `--confirm-reads` if reads required approval. It reads the saved prompt and rejects unknown IDs. Both `resume` and `replay` select the latest command if you omit `--id`. For example, to approve a pending demo request after verifying its ticket, run
 
 ```sh
 ./target/debug/omega sessions resume --session-dir target/demo.db --id order1 \
@@ -300,7 +307,7 @@ Omit `cursor` and `limit` to start at index 0 with a page size of 64. Both must 
 
 ### Grant file access
 
-File tools are off by default. Pass `--workspace-root /absolute/project` to allow read operations in that directory or a subdirectory chosen as the session's `cwd`. Add `--allow-write` to enable edits. By default each call requires a one-time approval through `session/request_permission`. The ticket lasts 300 seconds. For edits, the editor receives the prepared diff.
+In ACP, file tools are off by default. Pass `--workspace-root /absolute/project` to allow read operations in that directory or a subdirectory chosen as the session's `cwd`. Add `--allow-write` to enable edits. By default each call requires a one-time approval through `session/request_permission`. The ticket lasts 300 seconds. For edits, the editor receives the prepared diff.
 
 The SDK exposes the same tools. With a model supplied by the host, enable writes and require approval like this.
 

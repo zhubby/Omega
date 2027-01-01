@@ -19,7 +19,15 @@ use turn::Turn;
 use uuid::Uuid;
 
 #[derive(Args)]
-#[command(version)]
+#[command(
+    version,
+    mut_arg("profile", |arg| arg.requires("models_file")),
+    mut_arg("summary_profile", |arg| arg.requires("models_file")),
+    mut_arg("trust_project", |arg| arg.requires("workspace_root")),
+    mut_arg("trust_reads", |arg| arg.requires("workspace_root")),
+    mut_arg("checks_file", |arg| arg.requires("workspace_root")),
+    mut_arg("large_edits", |arg| arg.requires("allow_write"))
+)]
 pub struct Options {
     /// Write redacted JSON Lines diagnostics to a new file.
     #[arg(long, global = true, value_name = "PATH")]

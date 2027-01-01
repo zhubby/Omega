@@ -1,6 +1,7 @@
 """Check upgrade, rollback and offline backup between two JSONL-capable Omega versions."""
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -50,8 +51,10 @@ def check(old, new, output):
 
     def tui(sessions, prompt, required):
         program = 'omega-tui' if (active / 'omega-tui').is_file() else 'omega'
+        # Older builds predate --no-config.
+        environment = dict(os.environ, HOME=str(output), XDG_CONFIG_HOME=str(output / '.config'))
         text = subprocess.run([active / program, '--demo', '--session-dir', sessions], cwd=output, input=prompt+'\n/quit\n',
-                              text=True, capture_output=True, timeout=30, check=True).stdout
+                              env=environment, text=True, capture_output=True, timeout=30, check=True).stdout
         if not all(marker in text for marker in required):
             raise ValueError('Expected conversation missing from terminal')
 

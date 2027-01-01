@@ -1,15 +1,10 @@
 mod support;
 
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn omega(args: &[&str]) -> Output {
     let dir = tempfile::tempdir().unwrap();
-    Command::new(support::binary())
-        .args(args)
-        .current_dir(dir.path())
-        .env("OMEGA_SESSION_DIR", "sessions")
-        .output()
-        .unwrap()
+    support::command(dir.path()).args(args).output().unwrap()
 }
 
 #[test]
@@ -27,10 +22,12 @@ fn implicit_terminal_handles_help_version_and_option_errors() {
     let version = omega(&["--tui-mode", "line", "--version"]);
     assert!(version.status.success(), "{version:?}");
     assert_eq!(version.stdout, omega(&["--version"]).stdout);
-    let invalid = omega(&["--demo", "--allow-write"]);
+    let defaults = omega(&["--demo", "--allow-write", "--trust-reads"]);
+    assert!(defaults.status.success(), "{defaults:?}");
+    let invalid = omega(&["--demo", "--project-dir", "."]);
     assert_eq!(invalid.status.code(), Some(2));
     let message = String::from_utf8(invalid.stderr).unwrap();
-    assert!(message.contains("--workspace-root"), "{message}");
+    assert!(message.contains("--trust-project"), "{message}");
     assert!(!message.contains("--mcp"), "{message}");
 }
 
@@ -38,7 +35,7 @@ fn implicit_terminal_handles_help_version_and_option_errors() {
 fn mode_names_remain_valid_one_shot_prompts() {
     use omega::{RunStore, Session};
     let dir = tempfile::tempdir().unwrap();
-    for name in ["tui", "evals", "acp"] {
+    for name in ["tui", "evals", "acp", "config"] {
         let snapshot: Session = serde_json::from_value(serde_json::json!({
             "revision": 1, "runs": [{
                 "command": "saved", "events": [{"Started": name}, {"Ended": {"Failed": "unavailable"}}],
@@ -49,9 +46,7 @@ fn mode_names_remain_valid_one_shot_prompts() {
             .unwrap()
             .commit(name, &snapshot)
             .unwrap();
-        let output = Command::new(support::binary())
-            .current_dir(dir.path())
-            .env("OMEGA_SESSION_DIR", "sessions")
+        let output = support::command(dir.path())
             .args(["--session", name, "--id", "saved", name])
             .output()
             .unwrap();
@@ -69,6 +64,7 @@ fn help_describes_each_mode_and_respects_its_options() {
     assert!(root.status.success());
     let text = String::from_utf8(root.stdout).unwrap();
     for (name, option) in [
+        ("config", "validate"),
         ("tui", "--tui-mode"),
         ("acp", "recovery"),
         ("evals", "--suite"),
@@ -102,6 +98,11 @@ fn invalid_mode_options_do_not_enter_the_terminal() {
         &["--id", "missing-prompt"][..],
         &["--json"],
         &["--tui-mode", "bad"],
+        &["--no-workspace", "--workspace-root", "."],
+        &["--no-workspace", "--trust-project"],
+        &["--read-only", "--allow-write"],
+        &["--read-only", "--large-edits"],
+        &["--confirm-reads", "--trust-reads"],
         &["evals", "--demo"],
         &["acp", "--suite"],
         &["tui", "--id", "x"],

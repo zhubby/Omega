@@ -518,6 +518,7 @@ class CliTranscriptTests(unittest.TestCase):
                     live_cli.accept_cli(Path('/test-cli'), Path('/source'), endpoint, 'test-model',
                                         protocol, work, 1)
                 argv = run.call_args.args[0]
+                self.assertIn('--no-config', argv)
                 self.assertEqual(argv[argv.index('--protocol') + 1], protocol)
                 self.assertEqual(argv[argv.index('--endpoint') + 1], endpoint)
                 self.assertNotIn(key, ' '.join(argv))

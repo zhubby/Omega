@@ -65,7 +65,8 @@ def accept_cli(binary, source, endpoint, model, protocol, work, timeout):
         prompt = (f'Use {tool} once with empty arguments now. After receiving a successful result, '
                   'include its tracking code in the final answer. Never guess the code. '
                   'If the tool is denied, do not retry or call any tool again; explain the denial.')
-        command = [str(binary), '--json', '--endpoint', endpoint, '--model', model, '--protocol', protocol,
+        command = [str(binary), '--no-config', '--no-workspace', '--json',
+                   '--endpoint', endpoint, '--model', model, '--protocol', protocol,
                    '--session-dir', str(directory / 'sessions'), '--id', 'live-1', '--mcp', sys.executable,
                    '--arg', str(source / 'scripts/live_mcp.py'), '--arg', str(directory),
                    '--arg', mode, '--arg', receipt]

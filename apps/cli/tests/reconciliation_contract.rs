@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use std::process::{Command, Output};
+use std::process::Output;
 mod support;
 
 fn events(output: &Output) -> Vec<Value> {
@@ -23,8 +23,7 @@ fn verify_unresolved(mode: &str) {
     let directory = tempfile::tempdir().unwrap();
     let log = directory.path().join("tool-calls");
     let invoke = |extra: &[&str]| {
-        Command::new(support::binary())
-            .current_dir(directory.path())
+        support::command(directory.path())
             .args([
                 "--json",
                 "--session-dir",
@@ -68,8 +67,7 @@ fn verify_unresolved(mode: &str) {
     assert_eq!(reconciliation["key"], ticket["key"]);
     assert!(!events(&uncertain).is_empty());
     assert_eq!(std::fs::read_to_string(&log).unwrap(), "order\n");
-    let page = Command::new(support::binary())
-        .current_dir(directory.path())
+    let page = support::command(directory.path())
         .args([
             "--session-dir",
             "runs-sessions",

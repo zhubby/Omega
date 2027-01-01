@@ -93,7 +93,7 @@ def identities(opts):
 
 
 def omega(opts, task, base, endpoint, deadline, stats):
-    args = [opts.omega, "--session-dir", str(base / "sessions"), "--id", "run",
+    args = [opts.omega, "--no-workspace", "--session-dir", str(base / "sessions"), "--id", "run",
             "--model", opts.model, "--endpoint", endpoint, "--max-tokens", str(opts.max_tokens),
             "--mcp", sys.executable, "--arg", "-B", "--arg", str(FIXTURE), "--arg", str(base)]
     allowed = {"remote__" + t["name"] for t in catalog(task)}

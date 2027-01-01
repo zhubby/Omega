@@ -1,4 +1,3 @@
-use std::process::Command;
 mod support;
 
 #[test]
@@ -10,9 +9,7 @@ fn list_skills_without_runtime_or_session_directory() {
         "---\nname: example\ndescription: Example\n---\nsecret body",
     )
     .unwrap();
-    let result = Command::new(support::binary())
-        .current_dir(dir.path())
-        .env("OMEGA_SESSION_DIR", "sessions")
+    let result = support::command(dir.path())
         .args(["--skills-dir", "skills", "--list-skills"])
         .output()
         .unwrap();
@@ -42,13 +39,11 @@ fn approval(with_skill: bool) {
         std::fs::write(folder.join("SKILL.md"), body).unwrap();
     }
     let invoke = |extra: &[&str]| {
-        let mut command = Command::new(support::binary());
+        let mut command = support::command(dir.path());
         if with_skill {
             command.args(["--skill", "review"]);
         }
         command
-            .current_dir(dir.path())
-            .env("OMEGA_SESSION_DIR", "sessions")
             .args([
                 "--session-dir",
                 "test-sessions",
@@ -105,8 +100,7 @@ fn order(
     id: &str,
     extra: &[&str],
 ) -> std::process::Output {
-    Command::new(support::binary())
-        .current_dir(cwd)
+    support::command(cwd)
         .arg("--session-dir")
         .arg(session_dir)
         .args([
@@ -291,9 +285,7 @@ fn session_commands_replay_offline_and_only_resume_dispatches() {
     let dir = tempfile::tempdir().unwrap();
     let session_dir = dir.path().join("runs-sessions");
     let invoke = |args: &[&str]| {
-        Command::new(support::binary())
-            .current_dir(dir.path())
-            .env("OMEGA_SESSION_DIR", "sessions")
+        support::command(dir.path())
             .arg("--session-dir")
             .arg(&session_dir)
             .args(args)
@@ -428,14 +420,7 @@ fn failed_commands_replay_their_exit_code_without_a_provider() {
         .unwrap()
         .commit("local", &snapshot)
         .unwrap();
-    let invoke = |args: &[&str]| {
-        Command::new(support::binary())
-            .current_dir(dir.path())
-            .env("OMEGA_SESSION_DIR", "sessions")
-            .args(args)
-            .output()
-            .unwrap()
-    };
+    let invoke = |args: &[&str]| support::command(dir.path()).args(args).output().unwrap();
     let replay = invoke(&["sessions", "replay"]);
     assert_eq!(replay.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&replay.stdout).contains("unavailable"));
@@ -476,9 +461,7 @@ fn pagination_is_opt_in_and_does_not_change_failure_status() {
         .commit("local", &session)
         .unwrap();
     let invoke = |args: &[&str]| {
-        Command::new(support::binary())
-            .current_dir(dir.path())
-            .env("OMEGA_SESSION_DIR", "sessions")
+        support::command(dir.path())
             .arg("sessions")
             .args(args)
             .output()
@@ -524,8 +507,7 @@ fn sessions_verify_reports_a_redacted_integrity_summary() {
         .unwrap()
         .commit("private-session", &snapshot)
         .unwrap();
-    let output = Command::new(support::binary())
-        .current_dir(&dir)
+    let output = support::command(&dir)
         .args([
             "sessions",
             "verify",
@@ -555,8 +537,7 @@ fn sessions_verify_reports_a_redacted_integrity_summary() {
 #[test]
 fn sessions_verify_does_not_create_a_missing_session_directory() {
     let dir = tempfile::tempdir().unwrap();
-    let output = Command::new(support::binary())
-        .current_dir(&dir)
+    let output = support::command(&dir)
         .args(["sessions", "verify", "--session-dir", "missing-sessions"])
         .output()
         .unwrap();

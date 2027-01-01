@@ -15,6 +15,7 @@ omega-coding = { path = "../omega-coding" }
 clap = { version = "4", features = ["derive"] }
 serde_json.workspace = true
 serde.workspace = true
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
 url = "2"
 
 [dev-dependencies]

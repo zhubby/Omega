@@ -1,5 +1,7 @@
 //! Shared trusted host settings. No project file is discovered implicitly.
 mod catalog;
+mod config;
+pub use config::ConfigOptions;
 mod project;
 pub use catalog::image_file;
 use clap::Args;
@@ -12,26 +14,59 @@ use std::{
     time::Duration,
 };
 
+/// Local workspace defaults shared by the terminal and one-shot commands.
+#[derive(Args)]
+pub struct WorkspaceOptions {
+    /// Limit file tools to this directory (default: current directory). Reads run automatically and writes need approval.
+    #[arg(long, global = true, value_name = "DIR")]
+    workspace_root: Option<PathBuf>,
+    /// Disable local workspace tools and file references.
+    #[arg(long, global = true, conflicts_with_all = [
+        "workspace_root", "allow_write", "read_only", "trust_reads", "confirm_reads",
+        "trust_project", "checks_file", "large_edits"
+    ])]
+    no_workspace: bool,
+    /// Disable the built-in file creation and editing tools.
+    #[arg(long, global = true, conflicts_with_all = ["allow_write", "large_edits"])]
+    read_only: bool,
+    /// Require approval for each built-in file read, listing and search.
+    #[arg(long, global = true, conflicts_with = "trust_reads")]
+    confirm_reads: bool,
+    /// Enable file creation and editing with approval (the default).
+    #[arg(long, global = true)]
+    allow_write: bool,
+}
+
+impl WorkspaceOptions {
+    pub fn root(&self) -> Option<&Path> {
+        (!self.no_workspace).then(|| self.workspace_root.as_deref().unwrap_or(Path::new(".")))
+    }
+
+    pub fn writes_enabled(&self) -> bool {
+        !self.no_workspace && !self.read_only
+    }
+}
+
 #[derive(Args, Clone)]
 pub struct HostOptions {
     /// Operator-owned model catalog. No credentials are read from project configuration.
     #[arg(long, global = true)]
     pub models_file: Option<PathBuf>,
-    #[arg(long,global=true,requires="models_file",conflicts_with_all=["vision","protocol"])]
+    #[arg(long, global = true, conflicts_with_all = ["vision","protocol"])]
     pub profile: Option<String>,
     /// Optional separate model for summarizing bounded session facts.
-    #[arg(long, global = true, requires = "models_file")]
+    #[arg(long, global = true)]
     pub summary_profile: Option<String>,
     /// Enable a manually configured vision-capable endpoint.
     #[arg(long, global = true)]
     pub vision: bool,
-    #[arg(long, global = true, requires = "allow_write")]
+    #[arg(long, global = true)]
     pub large_edits: bool,
     /// Reopen sessions with the original literal search schema.
     #[arg(long, global = true)]
     pub legacy_search: bool,
     /// Trust AGENTS.md and the .omega skills and prompts under this workspace.
-    #[arg(long, global = true, requires = "workspace_root")]
+    #[arg(long, global = true)]
     pub trust_project: bool,
     /// Directory inside the workspace used to resolve nested project rules.
     #[arg(long, global = true, requires = "trust_project")]
@@ -41,25 +76,30 @@ pub struct HostOptions {
     /// chat, messages, responses or gemini
     #[arg(long, global = true)]
     pub protocol: Option<RigProtocol>,
-    #[arg(long, global = true, default_value_t = 4096)]
-    pub max_tokens: u64,
+    /// Maximum output tokens (default: 4096).
+    #[arg(long, global = true)]
+    pub max_tokens: Option<u64>,
     #[arg(long, global = true)]
     pub temperature: Option<f64>,
-    #[arg(long, global = true, default_value_t = 0)]
-    pub max_retries: u8,
+    /// Retries before the first streamed content (default: 0).
+    #[arg(long, global = true)]
+    pub max_retries: Option<u8>,
     /// Estimated input and reserved output together.
     #[arg(long, global = true)]
     pub context_window: Option<usize>,
+    // Only explicit local CLI limits may override a profile's own budget.
+    #[arg(skip)]
+    profile_limits: ProfileLimits,
     /// Limit prior commands loaded into model context.
     #[arg(long, global = true)]
     pub history_window: Option<usize>,
     #[arg(long, global = true, default_value_t = 1)]
     pub parallel_reads: usize,
     /// Permit independent local reads without individual approvals.
-    #[arg(long, global = true, requires = "workspace_root")]
+    #[arg(long, global = true)]
     pub trust_reads: bool,
     /// Trusted host-owned JSON file containing names and exact argument lists.
-    #[arg(long, global = true, requires = "workspace_root")]
+    #[arg(long, global = true)]
     pub checks_file: Option<PathBuf>,
     /// Trusted server definitions. This can start local programs.
     #[arg(long, global = true)]
@@ -77,12 +117,18 @@ pub struct HostOptions {
     pub tool_timeout: Option<u64>,
 }
 
+#[derive(Clone, Default)]
+struct ProfileLimits {
+    max_tokens: Option<u64>,
+    context_window: Option<usize>,
+}
+
 impl HostOptions {
     fn settings(&self) -> RigOptions {
         RigOptions {
-            max_tokens: self.max_tokens,
+            max_tokens: self.max_tokens.unwrap_or(RigOptions::default().max_tokens),
             temperature: self.temperature,
-            max_retries: self.max_retries,
+            max_retries: self.max_retries.unwrap_or_default(),
         }
     }
     pub fn model(&self, endpoint: &str, name: &str, messages: bool) -> Result<RigModel, String> {
@@ -141,9 +187,9 @@ impl HostOptions {
         serde_json::json!([
             original,
             self.protocol.map(RigProtocol::as_str),
-            self.max_tokens,
+            self.settings().max_tokens,
             self.temperature,
-            self.max_retries,
+            self.settings().max_retries,
             self.trust_reads
         ])
         .to_string()
@@ -177,8 +223,12 @@ impl HostOptions {
         {
             builder = builder.token_budget(TokenBudget::new(
                 window,
-                usize::try_from(profile.as_ref().map_or(self.max_tokens, |p| p.max_tokens))
-                    .map_err(|_| "invalid token limit")?,
+                usize::try_from(
+                    profile
+                        .as_ref()
+                        .map_or(self.settings().max_tokens, |p| p.max_tokens),
+                )
+                .map_err(|_| "invalid token limit")?,
             ));
         }
         if let Some(alias) = &self.summary_profile {
@@ -186,6 +236,7 @@ impl HostOptions {
                 return Err("summary profile requires an active context budget".into());
             }
             let mut summary = self.clone();
+            summary.profile_limits = ProfileLimits::default();
             summary.select_model(alias)?;
             builder = builder.summary_model(
                 summary.version("summary-v1".into()),

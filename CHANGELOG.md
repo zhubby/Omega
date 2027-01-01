@@ -2,6 +2,11 @@
 
 ## 未发布
 
+- 全屏终端可按 `F1` 或 `Ctrl+G` 查看快捷键，按 `Esc` 关闭并保留草稿。新增按词移动与删除、删除到行尾、浏览历史和跳到最新消息等快捷键。
+- 全屏终端采用 Logo 的薄荷绿、青蓝和紫色，欢迎页随窗口大小调整。对话开始后自动收起图案，状态栏显示工作区和文件权限，待审批操作以琥珀色突出显示。
+- 新增 `omega config`，支持查看配置路径、初始化、查看和修改单项、用编辑器批量修改及离线校验。保存前会校验配置，避免覆盖无效修改或编辑期间发生的其他变更。
+- 终端、单次命令、`models` 和 `sessions resume` 会自动加载 [全局配置](docs/guide/cli-and-mcp.md#global-configuration)，统一设置模型、工作区、权限和外部清单。支持 `--config PATH`、`--no-config` 和命令行覆盖。[示例配置](examples/config.toml)保留当前目录读取免审批、写入逐次审批的默认行为。
+- `omega`、`omega tui` 和单次命令默认在当前目录启用文件工具。列目录、搜索和读取免审批，创建和修改文件逐次审批。可用 `--workspace-root DIR` 指定目录，也可用 `--read-only`、`--confirm-reads` 或 `--no-workspace` 收紧权限。ACP 默认权限保持不变。
 - 安装包只提供一个 `omega` 可执行文件。直接运行 `omega` 进入交互终端，`omega --demo` 可离线体验。原有的 `--id` 单次提问、`models` 和 `sessions` 用法保持不变。
 - 升级脚本时，将 `omega-tui`、`omega-acp` 和 `omega-evals` 分别改为 `omega tui`、`omega acp` 和 `omega evals`。编辑器启动命令改为 `omega` 的绝对路径，并在参数列表开头添加 `acp`。
 
